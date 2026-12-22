@@ -49,14 +49,14 @@ const place = (box: string, caption: boolean) =>
   }
 const loadPreviews = () => import('./product-previews')
 
-const LivePreview = dynamic(() => import('./product-previews').then((m) => m.LivePreview), {
+const LivePreview = dynamic(() => loadPreviews().then((m) => m.LivePreview), {
   ssr: false,
   loading: holder(LIVE_BOX, true),
 })
 // One loader per private product, each holding its own inscription's place
 // (a chain has a Pause under it; the desk, which only moves as it arrives, has none).
 const parts = (flow: NonNullable<Product['flow']>) =>
-  dynamic(() => import('./product-previews').then((m) => m.ProductParts), {
+  dynamic(() => loadPreviews().then((m) => m.ProductParts), {
     ssr: false,
     loading: holder(flowBox(flow), isChain(flow)),
   })

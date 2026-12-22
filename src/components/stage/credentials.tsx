@@ -12,7 +12,7 @@ import { Soon } from './soon'
 // its first render), mounting in its own time (soon.tsx). Its place is the
 // reserve below; the block soon.tsx watches has no height of its own.
 const loadFrieze = () => import('./frieze')
-const Frieze = dynamic(() => import('./frieze'), { ssr: false })
+const Frieze = dynamic(loadFrieze, { ssr: false })
 const friezePlace = (ref: (el: HTMLDivElement | null) => void) => <div ref={ref} aria-hidden="true" />
 
 /**

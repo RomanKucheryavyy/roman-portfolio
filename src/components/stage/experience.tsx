@@ -14,7 +14,7 @@ import { Soon } from './soon'
 // wide, 893px from 353px, 916px from 340px, 944px below.
 const ROAD_BLOCK = 'h-[870px] max-[376.98px]:h-[893px] max-[352.98px]:h-[916px] max-[339.98px]:h-[944px] md:h-full'
 const loadRoad = () => import('./experience-road')
-const Road = dynamic(() => import('./experience-road'), {
+const Road = dynamic(loadRoad, {
   ssr: false,
   loading: function Holding() {
     return <div aria-hidden="true" className={ROAD_BLOCK} />
