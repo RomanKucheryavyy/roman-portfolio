@@ -35,7 +35,7 @@ jobs:
     # no margin.
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # Full history: check:protected walks every commit since abb0023.
           fetch-depth: 0
