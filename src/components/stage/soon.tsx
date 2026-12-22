@@ -55,7 +55,12 @@ function idle(fn: () => void) {
   else window.setTimeout(fn, 120)
 }
 
-/** Once the page is loaded, the intro gone and a moment more has passed. */
+/**
+ * Once the page is loaded, the intro gone and a moment more has passed: long
+ * enough for the hero's painting (which comes once the browser is idle after
+ * hydration) to arrive and rise on its own, before any of these.
+ */
+const SETTLE_MS = 2500
 function whenSettled(fn: () => void) {
   const loaded = () =>
     new Promise<void>((resolve) => {
@@ -75,7 +80,7 @@ function whenSettled(fn: () => void) {
     })
   loaded()
     .then(introGone)
-    .then(() => window.setTimeout(fn, 1000))
+    .then(() => window.setTimeout(fn, SETTLE_MS))
 }
 
 /** One part at a time: the next only once the last is on the page, in an idle moment of its own. */

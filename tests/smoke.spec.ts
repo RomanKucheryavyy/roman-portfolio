@@ -462,7 +462,7 @@ test.describe('the home page', () => {
 test.describe('the lazy parts', () => {
   const PARTS = {
     previews: '#products [data-preview]',
-    road: '#experience li',
+    road: '#experience div.contents',
     frieze: '[aria-label="Salesforce certifications"]',
     about: '#about [aria-label="Keywords"]',
     contact: '#contact form',
@@ -484,40 +484,44 @@ test.describe('the lazy parts', () => {
       const w = window as unknown as { seen: Record<string, number>; loaded: number }
       return { seen: w.seen, loaded: w.loaded }
     })
+  /** Holds back the previews' chunk: the parts that mount one after another stop at the first of them. */
+  const holdPreviews = (page: Page) =>
+    page.route('**/_next/static/chunks/**', async (route) => {
+      const response = await route.fetch()
+      const body = await response.text()
+      if (body.includes('data-preview-screen')) await new Promise(() => {})
+      await route.fulfill({ response, body })
+    })
 
-  test('none mounts as the page hydrates: once it has settled, one after another in page order, each in its block', async ({ page }) => {
+  test('none mounts as the page hydrates: once it has settled, one after another in page order', async ({ page }) => {
     await timeParts(page)
     await gotoHome(page)
     const { seen, loaded } = await read(page)
     const names = Object.keys(PARTS)
-    for (const name of names) expect(seen[name] - loaded, `${name}, ms after load`).toBeGreaterThanOrEqual(900)
+    for (const name of names) expect(seen[name] - loaded, `${name}, ms after load`).toBeGreaterThanOrEqual(2400)
     const order = [...names].sort((a, b) => seen[a] - seen[b])
     expect(order, 'in page order').toEqual(names)
   })
 
-  test('the first Tab brings them all at once, ahead of their time', async ({ page }) => {
-    await timeParts(page)
+  test('the first Tab brings them all, without waiting their turn', async ({ page }) => {
+    // The previews (first in turn) held back: only the Tab can bring the rest.
+    await holdPreviews(page)
     await page.goto('/')
     await expect(page.locator('#hero-title')).toBeVisible()
     await page.keyboard.press('Tab')
-    const pressed = await page.evaluate(() => performance.now())
-    await expect(page.locator('footer')).toBeAttached({ timeout: 10_000 })
-    const { seen, loaded } = await read(page)
-    for (const name of Object.keys(PARTS)) {
-      expect(seen[name], `${name} mounted`).toBeDefined()
-      expect(seen[name] - Math.max(pressed, loaded), `${name}, ms after the Tab`).toBeLessThan(900)
-    }
+    for (const name of ['road', 'frieze', 'about', 'contact', 'footer'] as const) await expect(page.locator(PARTS[name]).first(), name).toBeAttached({ timeout: 15_000 })
+    expect(await page.locator(PARTS.previews).count(), 'the previews, held back').toBe(0)
   })
 
-  test('a link to #contact mounts the card it lands on at once, and what is near it', async ({ page }) => {
-    await timeParts(page)
+  test('a link to #contact mounts the parts near where it lands, without waiting their turn', async ({ page }) => {
+    await holdPreviews(page)
     await page.goto('/#contact')
-    await expect(page.locator('#contact form')).toBeAttached({ timeout: 10_000 })
-    const { seen, loaded } = await read(page)
-    expect(seen.contact - loaded, 'the contact card, ms after load').toBeLessThan(900)
-    // The act before it (About) is within two screens either way, and so is the footer.
-    await expect(page.locator(PARTS.about)).toBeAttached()
-    await expect(page.locator('footer')).toBeAttached()
+    for (const name of ['about', 'contact', 'footer'] as const) await expect(page.locator(PARTS[name]).first(), name).toBeAttached({ timeout: 15_000 })
+    await page.waitForTimeout(1500)
+    // Act III, more than two screens above, waits its turn (behind the held previews).
+    const far = await page.evaluate(() => document.querySelector('#experience')!.getBoundingClientRect().bottom < -2 * innerHeight)
+    if (far) expect(await page.locator(PARTS.road).count(), 'Act III, far above').toBe(0)
+    expect(await page.locator(PARTS.previews).count(), 'the previews, held back').toBe(0)
   })
 })
 

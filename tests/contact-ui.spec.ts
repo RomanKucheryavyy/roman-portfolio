@@ -507,13 +507,15 @@ test.describe('the card', () => {
     await f.email.fill('e2e@example.com')
     await f.message.fill(MESSAGE)
     await expect(f.send).toBeEnabled()
+    const marble = await page.evaluate(() => getComputedStyle(document.querySelector('#hero-title')!).color)
+    // Its fill comes in with a colour transition as it becomes ready: read it once that has run.
+    await expect.poll(() => f.send.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(marble)
     const send = await f.send.evaluate((el) => {
       const css = getComputedStyle(el)
       // Its layout height: the button's motion (its width, animated as it
       // becomes ready) can leave a transform a hair under 1 for a frame.
       return { fill: css.backgroundColor, ink: css.color, height: (el as HTMLElement).offsetHeight }
     })
-    const marble = await page.evaluate(() => getComputedStyle(document.querySelector('#hero-title')!).color)
     expect(send.fill).toBe(marble)
     expect(send.height).toBeGreaterThanOrEqual(44)
   })
