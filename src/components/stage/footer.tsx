@@ -1,6 +1,6 @@
 'use client'
 
-import { useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import FooterSection5 from '@/components/ui/footer-section-5'
 import { PERSON } from '@/lib/content'
 import { cn } from '@/lib/utils'
@@ -67,7 +67,11 @@ const FOOTER_LOOK = cn(
 /**
  * Below lg the glass is hidden (above), so it is not drawn at all there: no
  * WebGL context and no shader compiled for a box nobody sees. It comes
- * (and goes) with the width.
+ * (and goes) with the width. From lg it comes as the footer comes within a
+ * screen of the reader (and then stays), not as the footer mounts: the
+ * footer mounts soon after the page settles (soon.tsx), and a shader
+ * compiled then, under the hero, made Chrome take the hero's painting,
+ * repainted, for the page's largest paint in the name's place.
  */
 const WIDE = '(min-width: 64rem)'
 const wide = {
@@ -83,40 +87,59 @@ const wide = {
 
 export default function Footer() {
   const glass = useSyncExternalStore(wide.subscribe, wide.read, wide.server)
+  const box = useRef<HTMLDivElement>(null)
+  const [near, setNear] = useState(false)
+  useEffect(() => {
+    const el = box.current
+    if (!el || near) return
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (!entries[entries.length - 1].isIntersecting) return
+        io.disconnect()
+        setNear(true)
+      },
+      { rootMargin: '100% 0px 100% 0px' },
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [near])
   return (
-    <FooterSection5
-      glass={glass}
-      wordmarkAs="p"
-      brand={PERSON.first}
-      logo={
-        // The intro's monogram, as the panel's mark (his name is in the closing line).
-        <span aria-hidden="true" className="mb-5 font-roman text-lg font-medium tracking-[0.08em] text-gold">
-          R<span className="text-glow">·</span>K
-        </span>
-      }
-      socials={null}
-      tagline={PERSON.manifesto}
-      copyright={
-        <span className="font-roman text-[13px] font-medium tracking-[0.12em] text-(--stage-text) md:text-sm">
-          © {new Date().getFullYear()} {PERSON.name}
-        </span>
-      }
-      panelColor="var(--background)"
-      // Its content column moves onto the page's gutter (16px, 48px from md).
-      className={FOOTER_LOOK}
-      // No wordmark, nor its block (above).
-      wordmarkClassName="hidden"
-      columns={[
-        { title: 'On this page', links: SECTIONS.map((s) => ({ name: s.label, href: `#${s.id}` })) },
-        {
-          title: 'Elsewhere',
-          links: [
-            { name: 'LinkedIn', href: PERSON.links.linkedin },
-            { name: 'GitHub', href: PERSON.links.github },
-            { name: 'Email', href: EMAIL_HREF },
-          ],
-        },
-      ]}
-    />
+    // A plain block (the footer's own box), watched for when it comes near.
+    <div ref={box}>
+      <FooterSection5
+        glass={glass && near}
+        wordmarkAs="p"
+        brand={PERSON.first}
+        logo={
+          // The intro's monogram, as the panel's mark (his name is in the closing line).
+          <span aria-hidden="true" className="mb-5 font-roman text-lg font-medium tracking-[0.08em] text-gold">
+            R<span className="text-glow">·</span>K
+          </span>
+        }
+        socials={null}
+        tagline={PERSON.manifesto}
+        copyright={
+          <span className="font-roman text-[13px] font-medium tracking-[0.12em] text-(--stage-text) md:text-sm">
+            © {new Date().getFullYear()} {PERSON.name}
+          </span>
+        }
+        panelColor="var(--background)"
+        // Its content column moves onto the page's gutter (16px, 48px from md).
+        className={FOOTER_LOOK}
+        // No wordmark, nor its block (above).
+        wordmarkClassName="hidden"
+        columns={[
+          { title: 'On this page', links: SECTIONS.map((s) => ({ name: s.label, href: `#${s.id}` })) },
+          {
+            title: 'Elsewhere',
+            links: [
+              { name: 'LinkedIn', href: PERSON.links.linkedin },
+              { name: 'GitHub', href: PERSON.links.github },
+              { name: 'Email', href: EMAIL_HREF },
+            ],
+          },
+        ]}
+      />
+    </div>
   )
 }
