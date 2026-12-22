@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react'
 import { Awards } from '@/components/ui/award'
 import { RANK } from '@/lib/content'
 import { cn } from '@/lib/utils'
+import { hold, type Held } from './held'
 import { GILT, PALETTE } from './imperial'
 
 /**
@@ -105,13 +106,12 @@ export function RankHonour({ className }: { className?: string }) {
     const rect = box.getBoundingClientRect()
     const seen = rect.top < window.innerHeight && rect.bottom > 0
 
-    // The entrance: made now, held at its first frame (the honour is off
-    // screen as the page starts), played once it is in view.
-    const entrance: Animation[] = []
+    // The entrance: held now at its first frame (the honour is off screen
+    // as the page starts; held.ts), played once it is in view.
+    const entrance: Held[] = []
     const enter = (el: Element | null, frames: Keyframe[], delay: number, duration: number, easing = EASE_OUT) => {
       if (!el || seen) return
-      const a = el.animate(frames, { delay, duration, easing, fill: 'both' })
-      a.pause()
+      const a = hold(el, frames, { delay, duration, easing, fill: 'both' })
       // Each ends where the markup already stands, so once done it lets go.
       a.finished.then(() => a.cancel(), () => {})
       entrance.push(a)

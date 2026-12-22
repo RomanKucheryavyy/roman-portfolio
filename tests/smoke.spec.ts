@@ -520,6 +520,22 @@ test.describe('act headers', () => {
     expect(await page.locator('#hero-title').evaluate((h1) => [h1, ...h1.querySelectorAll('*')].flatMap((el) => el.getAnimations()).length)).toBe(0)
   })
 
+  test('what waits below the screen is held by its own style, not by a paused animation (which would keep a compositor layer)', async ({ page }) => {
+    await gotoHome(page)
+    await expect(page.locator('[data-inscription]').first()).toBeAttached({ timeout: 30_000 })
+    const at = await page.evaluate(() => ({
+      held: document.querySelectorAll('main [data-held]').length,
+      headers: document.querySelectorAll('main [data-reveal][data-held]').length,
+      // (The Old Masters stages' own animations are theirs to hold.)
+      paused: document
+        .getAnimations()
+        .filter((a) => a.playState === 'paused' && a.effect?.getTiming().iterations !== Infinity && !((a.effect as KeyframeEffect | null)?.target as Element | null)?.closest('.om-root')).length,
+    }))
+    expect(at.headers, 'the act headers below wait at their first frame').toBeGreaterThan(0)
+    expect(at.held).toBeGreaterThanOrEqual(at.headers)
+    expect(at.paused, 'no entrance is an animation paused at its start').toBe(0)
+  })
+
   test('a header on screen as the page starts is never drawn below full', async ({ page }) => {
     await page.addInitScript(() => {
       const low = [1, 1, 1, 1]
@@ -558,8 +574,14 @@ test.describe('act headers', () => {
     await gotoHome(page)
     await expect(page.locator('#contact form')).toBeAttached({ timeout: 30_000 })
     await expect(page.locator('[data-inscription]').first()).toBeAttached({ timeout: 30_000 })
+    // Held: waiting at its first frame (held.ts marks it data-held), or an animation paused there.
     const held = () =>
-      page.evaluate(() => [...document.querySelectorAll('main *')].filter((el) => el.getAnimations().some((a) => a.playState === 'paused') && Number(getComputedStyle(el).opacity) < 0.99).length)
+      page.evaluate(
+        () =>
+          [...document.querySelectorAll('main *')].filter(
+            (el) => (el.hasAttribute('data-held') || el.getAnimations().some((a) => a.playState === 'paused')) && Number(getComputedStyle(el).opacity) < 0.99,
+          ).length,
+      )
     // At the top of the page the acts below are held at their first frame...
     await expect.poll(held).toBeGreaterThan(0)
     // ...and as the page prints, every one of them is let go, whole. Read at
@@ -571,7 +593,7 @@ test.describe('act headers', () => {
       w.heldAtPrint = -1
       addEventListener('beforeprint', () => {
         w.heldAtPrint = [...document.querySelectorAll('main *')].filter(
-          (el) => el.getAnimations().some((a) => a.playState === 'paused') && Number(getComputedStyle(el).opacity) < 0.99,
+          (el) => (el.hasAttribute('data-held') || el.getAnimations().some((a) => a.playState === 'paused')) && Number(getComputedStyle(el).opacity) < 0.99,
         ).length
       })
     })

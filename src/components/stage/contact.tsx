@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react'
 import { PERSON } from '@/lib/content'
 import { cn } from '@/lib/utils'
 import ContactCard from './contact-card'
+import { hold } from './held'
 
 /**
  * Act VI's card, configured: the Contact section's own glue, in a module of
@@ -87,8 +88,7 @@ function riseGlobe(root: HTMLElement): () => void {
   const horizon = root.querySelector('.h-52')
   const globe = horizon?.firstElementChild
   if (reduce.matches || !horizon || !globe || horizon.getBoundingClientRect().top < innerHeight) return () => {}
-  const a = globe.animate([{ opacity: 0, transform: 'translateY(38%)' }, { opacity: 1, transform: 'none' }], { duration: 1800, easing: EASE, fill: 'both' })
-  a.pause()
+  const a = hold(globe, [{ opacity: 0, transform: 'translateY(38%)' }, { opacity: 1, transform: 'none' }], { duration: 1800, easing: EASE, fill: 'both' })
   a.finished.then(() => a.cancel(), () => {})
   const io = new IntersectionObserver(
     (entries) => {

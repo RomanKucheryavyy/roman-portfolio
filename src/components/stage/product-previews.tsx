@@ -8,6 +8,7 @@ import type { FlowNode, Product, Shot } from '@/lib/content'
 import { toRoman } from '@/lib/roman'
 import { monthYear } from '@/lib/site-facts'
 import { cn } from '@/lib/utils'
+import { hold } from './held'
 import { PALETTE } from './imperial'
 import { KICKER } from './look'
 import { CAPTION_ROW, flowBox, LIVE_BOX } from './preview-box'
@@ -485,12 +486,12 @@ function useEntrance(ref: RefObject<HTMLElement | null>, calm: boolean): boolean
       return () => cancelAnimationFrame(frame)
     }
     const lines = [...box.querySelectorAll<HTMLElement>('[data-line]')]
-    const anims = lines.map((el, i) => el.animate(RISE, { duration: 800, delay: i * 90, easing: RISE_EASE, fill: 'both' }))
+    // Held at their first frames without animations until they play (held.ts).
+    const anims = lines.map((el, i) => hold(el, RISE, { duration: 800, delay: i * 90, easing: RISE_EASE, fill: 'both' }))
     lines.forEach((el, i) => {
       const numeral = el.querySelector<HTMLElement>('[data-strike]')
-      if (numeral) anims.push(numeral.animate(STRIKE, { duration: 1200, delay: i * 90 + 90, easing: RISE_EASE, fill: 'both' }))
+      if (numeral) anims.push(hold(numeral, STRIKE, { duration: 1200, delay: i * 90 + 90, easing: RISE_EASE, fill: 'both' }))
     })
-    for (const a of anims) a.pause()
     Promise.all(anims.map((a) => a.finished)).then(
       () => {
         for (const a of anims) a.cancel()

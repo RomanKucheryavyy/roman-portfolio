@@ -5,6 +5,7 @@ import StackingCards, { StackingCardItem } from '@/components/ui/stacking-cards'
 import { Card } from '@/components/ui/card'
 import { PROJECTS, linkLabel, type Project } from '@/lib/content'
 import { toRoman } from '@/lib/roman'
+import { hold, type Held } from './held'
 import { INTERPUNCT, INTERPUNCT_LIST } from './interpunct'
 import { stageLink } from './look'
 import { Container, SectionHeader } from './section-header'
@@ -156,17 +157,16 @@ function useRiseIntoView(ref: React.RefObject<HTMLElement | null>) {
     const items = Array.from(ref.current?.querySelectorAll<HTMLElement>('[data-stack-item]') ?? [])
     const reduce = matchMedia('(prefers-reduced-motion: reduce)')
     if (reduce.matches || !items[0] || getComputedStyle(items[0]).position === 'sticky') return
-    const held = new Map<Element, Animation>()
+    const held = new Map<Element, Held>()
     for (const item of items) {
       if (item.getBoundingClientRect().top < innerHeight) continue
       // The folio's own box: the item's first child carries the stack's transform.
       const leaf = item.firstElementChild?.firstElementChild as HTMLElement
-      const a = leaf.animate([{ opacity: 0, transform: 'translateY(1.5rem)' }, { opacity: 1, transform: 'none' }], {
+      const a = hold(leaf, [{ opacity: 0, transform: 'translateY(1.5rem)' }, { opacity: 1, transform: 'none' }], {
         duration: 800,
         easing: 'cubic-bezier(0.25, 0.8, 0.25, 1)',
         fill: 'both',
       })
-      a.pause()
       a.finished.then(() => a.cancel(), () => {})
       held.set(item, a)
     }

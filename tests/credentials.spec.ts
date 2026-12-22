@@ -98,13 +98,17 @@ test.describe('Act IV, the rank', () => {
 
   test('arrives once in view, comes to rest, and its sheen comes round only while on screen; the rays hold still', async ({ page }) => {
     await gotoHome(page)
-    // Off screen as the page opens: the entrance is ready, its words held back.
-    await expect.poll(() => motion(page).then((m) => m.entrance)).toBeGreaterThan(0)
-    expect((await motion(page)).running, 'nothing moves before it is seen').toBe(0)
+    // Off screen as the page opens: the entrance is ready, its words held
+    // back at their first frames, with no animation made yet (held.ts), so
+    // nothing in it needs a layer of its own while it waits.
+    const waiting = () => honourOf(page).evaluate((box) => box.querySelectorAll('[data-held]').length)
+    await expect.poll(waiting).toBeGreaterThan(0)
+    expect(await motion(page), 'nothing made, nothing moving, before it is seen').toEqual({ total: 1, entrance: 0, running: 0 })
     expect(await wordOpacities(page)).toEqual(expect.arrayContaining([0]))
 
     await bringIn(page)
     // The entrance plays and lets go of every element once done.
+    await expect.poll(waiting).toBe(0)
     await expect.poll(() => motion(page).then((m) => m.entrance), { timeout: 20_000 }).toBe(0)
     expect((await wordOpacities(page)).every((o) => o === 1), 'every word drawn in full').toBe(true)
     // What keeps going while it is on screen: the sheen across the name, and nothing else.

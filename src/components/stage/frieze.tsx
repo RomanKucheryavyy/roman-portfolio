@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import ToolchainMarquee, { type ToolchainItem } from '@/components/ui/toolchain-marquee'
 import { CERTIFICATIONS } from '@/lib/content'
 import { cn } from '@/lib/utils'
+import { hold, type Held } from './held'
 import { Container } from './section-header'
 
 /**
@@ -160,14 +161,13 @@ const EASE = 'cubic-bezier(0.16, 1, 0.3, 1)'
 function armLines(list: HTMLElement): () => void {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)')
   if (reduce.matches) return () => {}
-  const held = new Map<Element, Animation[]>()
+  const held = new Map<Element, Held[]>()
   for (const li of list.querySelectorAll('li')) {
     if (li.getBoundingClientRect().top < innerHeight) continue
-    const anims: Animation[] = []
+    const anims: Held[] = []
     const make = (el: Element | null, frames: Keyframe[], delay: number) => {
       if (!el) return
-      const a = el.animate(frames, { duration: 800, delay, easing: EASE, fill: 'both' })
-      a.pause()
+      const a = hold(el, frames, { duration: 800, delay, easing: EASE, fill: 'both' })
       a.finished.then(() => a.cancel(), () => {})
       anims.push(a)
     }

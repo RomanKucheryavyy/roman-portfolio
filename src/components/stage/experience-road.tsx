@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Lifeline from '@/components/ui/lifeline'
 import type { LifelineMarker } from '@/components/ui/lifeline-utils/types'
 import { EDUCATION, ROLES } from '@/lib/content'
+import { hold, type Held } from './held'
 
 /**
  * Act III's road, configured: Lifeline with Act III's own glue, in a module
@@ -127,16 +128,15 @@ const EASE = 'cubic-bezier(0.16, 1, 0.3, 1)'
 function armEntries(root: HTMLElement): () => void {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)')
   if (reduce.matches) return () => {}
-  const held = new Map<Element, Animation[]>()
+  const held = new Map<Element, Held[]>()
   for (const li of root.querySelectorAll('article li')) {
     if (li.getBoundingClientRect().top < innerHeight) continue
     const year = li.querySelector(':scope > div > div:first-child > p:last-child')
     const lines = li.querySelector(':scope > div > div:nth-child(2)')
-    const anims: Animation[] = []
+    const anims: Held[] = []
     const make = (el: Element | null, frames: Keyframe[], offset: number) => {
       if (!el) return
-      const a = el.animate(frames, { duration: 900, delay: offset, easing: EASE, fill: 'both' })
-      a.pause()
+      const a = hold(el, frames, { duration: 900, delay: offset, easing: EASE, fill: 'both' })
       a.finished.then(() => a.cancel(), () => {})
       anims.push(a)
     }
