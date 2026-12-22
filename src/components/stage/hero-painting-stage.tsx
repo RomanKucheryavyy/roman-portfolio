@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import OldMastersPreloader, { type OldMastersFigure } from '@/components/ui/old-masters-preloader'
-import { CAST } from './cast'
+import { CAST, LIGHT_SCALE, sizeOf } from './cast'
 import { IMPERIAL } from './imperial'
 
 /**
@@ -45,7 +45,10 @@ import { IMPERIAL } from './imperial'
  *
  * It arrives once the statue has decoded: the first time, he rises from
  * below as it fades in (after the intro has lifted off, when there was one);
- * when the hero comes back on screen, it simply fades in. Under reduced
+ * when the hero comes back from far away (hero-painting.tsx mounts it
+ * again), it simply fades in. While the hero is off screen it is `paused`:
+ * the component's light, its frame loop and its CSS animations hold where
+ * they are, and the grain's flicker with them. Under reduced
  * motion it only fades, and stands still: the component draws its light
  * once and holds the figure, the dust and its spotlight where they are, and
  * the grain does not move.
@@ -127,6 +130,7 @@ export function compose(w: number, h: number, { copy, name }: HeroWords): OldMas
     h: (ph / h) * 100,
     depth: 0.85,
     ...KEY,
+    ...sizeOf(HERCULES.src),
   }
 }
 
@@ -179,7 +183,7 @@ function useMedia(query: string): boolean {
   )
 }
 
-export default function HeroPaintingStage() {
+export default function HeroPaintingStage({ paused = false }: { paused?: boolean }) {
   const still = useMedia('(prefers-reduced-motion: reduce)')
   const box = useRef<HTMLDivElement>(null)
   const [figure, setFigure] = useState<OldMastersFigure | null>(null)
@@ -263,13 +267,25 @@ export default function HeroPaintingStage() {
   }, [still])
 
   // The grain moves while the painting is here, as the component's does
-  // over its own cast; it is still again when the painting goes.
+  // over its own cast; it is still again when the painting goes, and holds
+  // while the painting is paused (the hero off screen).
+  const flicker = useRef<Animation | null>(null)
   useEffect(() => {
     const grain = box.current?.closest('section')?.querySelector<HTMLElement>('[data-hero-grain]')
     if (!shown || still || !grain?.animate) return
-    const flicker = grain.animate(GRAIN_STEPS, { duration: 500, iterations: Infinity })
-    return () => flicker.cancel()
+    const run = grain.animate(GRAIN_STEPS, { duration: 500, iterations: Infinity })
+    flicker.current = run
+    return () => {
+      run.cancel()
+      flicker.current = null
+    }
   }, [shown, still])
+  useEffect(() => {
+    const run = flicker.current
+    if (!run) return
+    if (paused) run.pause()
+    else run.play()
+  }, [paused, shown, still])
 
   const rising = rise && !still
   return (
@@ -290,7 +306,10 @@ export default function HeroPaintingStage() {
           skippable={false}
           figures={[figure]}
           backdrop={CAST.david.src}
+          backdropSize={CAST.david}
           duotone
+          paused={paused}
+          lightScale={LIGHT_SCALE}
           tone="noir"
           palette={IMPERIAL}
           fontHref={null}

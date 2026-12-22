@@ -1,10 +1,10 @@
 'use client'
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import OldMastersPreloader, { omSimulated, type OldMastersFigure } from '@/components/ui/old-masters-preloader'
 import { PRODUCTS, type Product } from '@/lib/content'
 import { toRoman } from '@/lib/roman'
-import { CAST, pastEdge, type CastPhoto } from './cast'
+import { CAST, LIGHT_SCALE, pastEdge, sizeOf, type CastPhoto } from './cast'
 import { IMPERIAL, WORD_HALO } from './imperial'
 import { ROMAN_FONTS } from './roman-type'
 
@@ -45,9 +45,12 @@ import { ROMAN_FONTS } from './roman-type'
  * last letter is in (DRAWN), so the word never fills ahead of its outline;
  * then it fills as the component's own load does, surging and stalling,
  * over FILL_MS, and the unveil follows, so a card lands about five seconds
- * after it arrives. Its light runs only while the card is on screen. Under
- * reduced motion it opens straight on its still landing (the component's
- * own still frame).
+ * after it arrives. Off screen it holds still where it is (the component's
+ * `paused`): its light, its frame loop and its CSS animations (the stars,
+ * the bob, the grain) stop while the card is off screen, mounted ahead or
+ * just left, and play on from there when it comes back. Under reduced
+ * motion it opens straight on its still landing (the component's own still
+ * frame).
  *
  * Kept from the page's look: no pills, no rules (the eyebrow's), none of
  * the intro's loading (LOOK); one word scale across the four cards (WORD);
@@ -178,7 +181,9 @@ const DRAWN = (title: string) => 60 + 500 + Math.max(0, title.length - 1) * 55 +
  * The load's climb: the component's own simulated load (omSimulated: it
  * surges and stalls), run on the card's clock over this long, handed to the
  * component as its progress a step at a time (it eases between steps), so
- * the word is seen filling from its foot, its glowing edge rising.
+ * the word is seen filling from its foot, its glowing edge rising. The
+ * component reads it each frame (its progress as a function), so the steps
+ * cost no render of the stage.
  */
 const FILL_MS = 1200
 const FILL_STEP_MS = 80
@@ -218,6 +223,7 @@ export function titleCardFigure(product: Product, index: number, phone = false, 
     depth: 0.8,
     flip: right ? statue.flip : !statue.flip,
     ...KEY,
+    ...sizeOf(statue.photo.src),
   }
 }
 
@@ -299,27 +305,22 @@ export default function ProductStageCard({ product, index }: { product: Product;
       clearTimeout(timer)
     }
   }, [still, product.title])
-  // The load starts once arrived, settled and drawn, and climbs over FILL_MS.
+  // The load starts once arrived, settled and drawn, and climbs over FILL_MS,
+  // a step every FILL_STEP_MS.
   const loading = arrived && settled && drawn && !still
-  const [progress, setProgress] = useState(0)
+  const started = useRef<number | null>(null)
   useEffect(() => {
-    if (!loading) return
-    const start = performance.now()
-    let timer = 0
-    const step = () => {
-      const p = Math.round(omSimulated((performance.now() - start) / FILL_MS) * 100)
-      setProgress(p)
-      if (p < 100) timer = window.setTimeout(step, FILL_STEP_MS)
-    }
-    step()
-    return () => clearTimeout(timer)
+    if (loading && started.current === null) started.current = performance.now()
   }, [loading])
+  const progress = useCallback(() => {
+    const start = started.current
+    if (start === null) return 0
+    const step = Math.floor((performance.now() - start) / FILL_STEP_MS) * FILL_STEP_MS
+    return Math.round(omSimulated(step / FILL_MS) * 100)
+  }, [])
   const figure = titleCardFigure(product, index, phone, stage)
   const where = product.url ? domain(product.url) : 'Private'
   const n = toRoman(index + 1)
-  // The light (shafts and dust on the component's canvas) runs while the
-  // card is on screen; under reduced motion the component draws it once.
-  const lit = still || (arrived && onScreen)
   return (
     <div ref={box} className="h-full" data-load={still ? undefined : loading ? 'started' : 'held'} style={still && !settled ? { opacity: 0 } : undefined}>
       <OldMastersPreloader
@@ -332,9 +333,13 @@ export default function ProductStageCard({ product, index }: { product: Product;
         skipIntro={still}
         figures={figure ? [figure] : []}
         backdrop={backdrop}
+        backdropSize={product.preview?.desktop}
         duotone
-        rays={lit}
-        dust={lit}
+        // Off screen it holds still (its light, its loop, its CSS
+        // animations), and plays on where it stood once back on screen;
+        // under reduced motion the component draws its light once.
+        paused={!still && !onScreen}
+        lightScale={LIGHT_SCALE}
         tone="noir"
         palette={IMPERIAL}
         fontHref={null}

@@ -1,11 +1,11 @@
 'use client'
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import OldMastersPreloader, { omSimulated } from '@/components/ui/old-masters-preloader'
 import { CERTIFICATIONS, PERSON, PROJECTS, ROLES } from '@/lib/content'
 import { toRoman } from '@/lib/roman'
-import { CAST, pastEdge } from './cast'
+import { CAST, LIGHT_SCALE, pastEdge, sizeOf } from './cast'
 import { IMPERIAL, WORD_HALO } from './imperial'
 import { INTRO_FIGURES, INTRO_KEY, TALL_QUERY } from './intro-gate'
 import { ROMAN_FONTS } from './roman-type'
@@ -38,6 +38,8 @@ const DURATION_MS = 3600
 const MIN_LOAD_MS = 2200
 /** The count holds below this until the cast has arrived. */
 const HOLD_AT = 92
+/** The count moves a step at a time, this often (the component eases between steps). */
+const STEP_MS = 80
 
 const NAV_IDS = ['work', 'products', 'experience', 'contact'] as const
 const NAV = NAV_IDS.map((id) => {
@@ -129,8 +131,12 @@ const LOOK = [
 
 /** The wide cast, Apollo's cut-off arm past the edge of a screen this size. */
 function wideFigures(w: number, h: number) {
-  return INTRO_FIGURES.wide.map((f) => (f.src === CAST.apollo.src ? { ...f, x: Math.max(f.x, pastEdge(CAST.apollo, f.h, w, h)) } : f))
+  return INTRO_FIGURES.wide.map((f) => (f.src === CAST.apollo.src ? { ...f, x: Math.max(f.x, pastEdge(CAST.apollo, f.h, w, h)) } : f)).map(sized)
 }
+
+/** A figure with its photograph's size (the component places it at once, without loading it to measure). */
+const sized = <F extends { src: string }>(f: F) => ({ ...f, ...sizeOf(f.src) })
+const TALL_FIGURES = INTRO_FIGURES.tall.map(sized)
 
 /** Watches a media query; false on the server. */
 function useMedia(query: string): boolean {
@@ -182,7 +188,6 @@ export default function IntroStage({ cast, onDone }: { cast: Promise<void>; onDo
   // page back already (a chunk that came too late), and then this never shows.
   const [mine] = useState(() => html?.getAttribute('data-intro') === '')
   const [lift, setLift] = useState(false)
-  const [progress, setProgress] = useState(0)
   const layerRef = useRef<HTMLDivElement>(null)
   const target = useRef<string | null>(null)
   /** What the intro made inert, to give back. */
@@ -239,27 +244,30 @@ export default function IntroStage({ cast, onDone }: { cast: Promise<void>; onDo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // The count: the component's own surge and stall, held short of the end
-  // until the cast has arrived (the gate fetched it, capped at 8 s).
+  // The count: the component's own surge and stall, a step every STEP_MS,
+  // held short of the end until the cast has arrived (the gate fetched it,
+  // capped at 8 s). The component reads it each frame (its progress as a
+  // function), so the steps cost no render of the stage.
+  const started = useRef<number | null>(null)
+  const arrived = useRef(false)
   useEffect(() => {
     if (!mine) return
-    let arrived = false
     let live = true
+    started.current = performance.now()
     cast.then(() => {
-      arrived = true
+      if (live) arrived.current = true
     })
-    const start = performance.now()
-    const tick = window.setInterval(() => {
-      const simulated = omSimulated((performance.now() - start) / DURATION_MS) * 100
-      const next = arrived ? simulated : Math.min(simulated, HOLD_AT)
-      if (live) setProgress(next)
-      if (arrived && next >= 100) window.clearInterval(tick)
-    }, 80)
     return () => {
       live = false
-      window.clearInterval(tick)
     }
   }, [cast, mine])
+  const progress = useCallback(() => {
+    const start = started.current
+    if (start === null) return 0
+    const step = Math.floor((performance.now() - start) / STEP_MS) * STEP_MS
+    const simulated = omSimulated(step / DURATION_MS) * 100
+    return arrived.current ? simulated : Math.min(simulated, HOLD_AT)
+  }, [])
 
   // The ways out: a wheel down, an upward swipe, Escape and the keys that
   // scroll down, and the nav links (which land on their section).
@@ -385,8 +393,10 @@ export default function IntroStage({ cast, onDone }: { cast: Promise<void>; onDo
         holdMs={0}
         lift={lift}
         onComplete={complete}
-        figures={tall ? INTRO_FIGURES.tall : wideFigures(winW, winH)}
+        figures={tall ? TALL_FIGURES : wideFigures(winW, winH)}
         backdrop={CAST.david.src}
+        backdropSize={CAST.david}
+        lightScale={LIGHT_SCALE}
         duotone
         tone="noir"
         palette={IMPERIAL}
