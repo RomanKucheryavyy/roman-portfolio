@@ -1,5 +1,6 @@
 'use client'
 
+import { useSyncExternalStore } from 'react'
 import FooterSection5 from '@/components/ui/footer-section-5'
 import { PERSON } from '@/lib/content'
 import { cn } from '@/lib/utils'
@@ -63,9 +64,28 @@ const FOOTER_LOOK = cn(
   "[&_li_a[href^=http]]:after:ml-1 [&_li_a[href^=http]]:after:inline-block [&_li_a[href^=http]]:after:text-gold [&_li_a[href^=http]]:after:content-['↗'_/_'']",
 )
 
+/**
+ * Below lg the glass is hidden (above), so it is not drawn at all there: no
+ * WebGL context and no shader compiled for a box nobody sees. It comes
+ * (and goes) with the width.
+ */
+const WIDE = '(min-width: 64rem)'
+const wide = {
+  subscribe(change: () => void) {
+    const query = matchMedia(WIDE)
+    query.addEventListener('change', change)
+    return () => query.removeEventListener('change', change)
+  },
+  read: () => matchMedia(WIDE).matches,
+  // Never rendered on the server (stage.tsx loads it with ssr: false).
+  server: () => true,
+}
+
 export default function Footer() {
+  const glass = useSyncExternalStore(wide.subscribe, wide.read, wide.server)
   return (
     <FooterSection5
+      glass={glass}
       wordmarkAs="p"
       brand={PERSON.first}
       logo={

@@ -81,6 +81,8 @@ export interface FooterSection5Props {
   panelColor?: string;
   /** Element for the wordmark, so a host page that already has an h1 keeps one. */
   wordmarkAs?: "h1" | "p";
+  /** [site edit] Whether the fluted glass shader is drawn (published: always); its box stays either way. */
+  glass?: boolean;
   className?: string;
   wordmarkClassName?: string;
 }
@@ -98,6 +100,7 @@ export default function FooterSection5({
   columns = footerLinks,
   panelColor = "#1C76F8",
   wordmarkAs: Wordmark = "h1",
+  glass = true, // [site edit]
   className,
   wordmarkClassName,
 }: FooterSection5Props = {}) {
@@ -114,6 +117,7 @@ export default function FooterSection5({
       <div className="relative w-full bg-(--color-primary) z-10 min-h-[400px]" style={{ "--color-primary": panelColor } as React.CSSProperties}>
         {/* Background Shader */}
         <div className="absolute inset-0 z-0 pointer-events-none">
+          {glass && ( // [site edit]
           <FlutedGlass
             size={0.89}
             shape="lines"
@@ -135,6 +139,7 @@ export default function FooterSection5({
             colorShadow="#000000"
             className="w-full h-full bg-transparent"
           />
+          )}
         </div>
 
         {/* Content */}
