@@ -52,6 +52,24 @@ const crosses = (page: Page, ms: number) =>
     ms,
   )
 
+/** Whether the sheen moves at all within `ms` (off screen it holds wherever it was, even mid-crossing). */
+const sheenMoves = (page: Page, ms: number) =>
+  honourOf(page).evaluate(
+    (box, ms) =>
+      new Promise<boolean>((resolve) => {
+        const name = box.querySelector('.rk-award > div > :nth-child(2)')!
+        const first = getComputedStyle(name).backgroundPositionX
+        const start = performance.now()
+        const look = () => {
+          if (getComputedStyle(name).backgroundPositionX !== first) resolve(true)
+          else if (performance.now() - start > ms) resolve(false)
+          else requestAnimationFrame(look)
+        }
+        look()
+      }),
+    ms,
+  )
+
 /** The opacity each of the honour's words is drawn at. */
 const wordOpacities = (page: Page) =>
   honourOf(page).evaluate((box, words) => words.map((w) => Number(getComputedStyle(box.querySelector(w)!).opacity)), WORDS)
@@ -145,7 +163,7 @@ test.describe('Act IV, the rank', () => {
     // Off screen, all of it holds still.
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
     await expect.poll(() => motion(page).then((m) => m.running)).toBe(0)
-    expect(await crosses(page, 8000), 'off screen, the sheen never comes round').toBe(false)
+    expect(await sheenMoves(page, 8000), 'off screen, the sheen holds still').toBe(false)
     await bringIn(page)
     expect(await crosses(page, 10_000), 'back on screen, it does').toBe(true)
   })
