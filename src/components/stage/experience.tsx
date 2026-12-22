@@ -3,25 +3,24 @@
 import { useEffect, useRef } from 'react'
 import dynamic from 'next/dynamic'
 import { Container, SectionHeader } from './section-header'
+import { Soon } from './soon'
 
 // Lifeline loads after the page with its glue (experience-road.tsx), like
 // the other heavy pieces below the first screen (see "lazy parts" in
-// stage.tsx). The rail's box already has its height from md up (h-[16rem]);
+// stage.tsx), mounting in its own time (soon.tsx). The rail's box already has its height from md up (h-[16rem]);
 // on a phone the placeholder is the five milestones' own height (each year
 // at 40px, the role in Cinzel, where and when in Geist), which grows as the
 // roles and the where-and-when lines take a second line: 870px from 377px
 // wide, 893px from 353px, 916px from 340px, 944px below.
+const ROAD_BLOCK = 'h-[870px] max-[376.98px]:h-[893px] max-[352.98px]:h-[916px] max-[339.98px]:h-[944px] md:h-full'
+const loadRoad = () => import('./experience-road')
 const Road = dynamic(() => import('./experience-road'), {
   ssr: false,
   loading: function Holding() {
-    return (
-      <div
-        aria-hidden="true"
-        className="h-[870px] max-[376.98px]:h-[893px] max-[352.98px]:h-[916px] max-[339.98px]:h-[944px] md:h-full"
-      />
-    )
+    return <div aria-hidden="true" className={ROAD_BLOCK} />
   },
 })
+const roadPlace = (ref: (el: HTMLDivElement | null) => void) => <div ref={ref} aria-hidden="true" className={ROAD_BLOCK} />
 
 /** Act III: roles and education on Lifeline's rail at their real years (a list of years on a phone). */
 export function Experience() {
@@ -66,7 +65,9 @@ export function Experience() {
           className="mt-10 h-auto md:-ml-[96px] md:mt-14 md:h-[16rem]"
           style={{ '--color-black': 'var(--background)' } as React.CSSProperties}
         >
-          <Road />
+          <Soon load={loadRoad} hold={roadPlace}>
+            <Road />
+          </Soon>
         </div>
       </Container>
     </section>

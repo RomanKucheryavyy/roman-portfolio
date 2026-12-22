@@ -11,6 +11,7 @@ import { Experience } from './experience'
 import { Credentials } from './credentials'
 import { STAGE_FOCUS, STAGE_STYLE, stageButton, stageLink } from './look'
 import { HeroPainting } from './hero-painting'
+import { Soon } from './soon'
 
 /* ---------------------------------------------------------- lazy parts -- */
 
@@ -22,10 +23,13 @@ import { HeroPainting } from './hero-painting'
  * topojson for the globe, and the message box with its motion parts;
  * contact.tsx, around contact-card.tsx) and the footer (the paper shaders'
  * fluted glass; footer.tsx). Experience's Lifeline (experience-road.tsx)
- * and Act IV's frieze (frieze.tsx) are two more. Each is fetched as soon
- * as the page hydrates, so it is in place long before anyone scrolls or
- * Tabs to it; until then a block of the same height holds its place, so
- * nothing below moves when it lands. The sections, their ids and their
+ * and Act IV's frieze (frieze.tsx) are two more, and the products'
+ * previews (products.tsx). Each mounts on its own (soon.tsx): as its place
+ * comes within two screens, on the first Tab, as the page prints, or else
+ * one after another once the page has settled, so it is in place long
+ * before anyone scrolls or Tabs to it, and none of them weighs on the
+ * hero's opening. Until then a block of the same height holds its place,
+ * so nothing below moves when it lands. The sections, their ids and their
  * headers are the page's own HTML. The heights are the components' own,
  * measured from 320 to 1920 wide (each band where its text wraps alike;
  * exact at the common phone widths, at 640, 768, 1024, 1152 (About's wide
@@ -37,21 +41,30 @@ const hold = (className: string) =>
   function Holding() {
     return <div aria-hidden="true" className={className} />
   }
+/** The same block, as the place soon.tsx watches. */
+const place = (className: string) =>
+  function Place(ref: (el: HTMLDivElement | null) => void) {
+    return <div ref={ref} aria-hidden="true" className={className} />
+  }
 
-const AboutTemplate = dynamic(() => import('./about'), {
-  ssr: false,
-  loading: hold('h-[826px] max-[334px]:h-[908px] min-[335px]:max-[367px]:h-[878px] min-[368px]:max-[373px]:h-[848px] min-[417px]:max-[457px]:h-[796px] min-[458px]:max-[517px]:h-[766px] min-[518px]:max-[607px]:h-[736px] min-[608px]:h-[706px] min-[52rem]:h-[676px] min-[65rem]:h-[646px] min-[72rem]:h-[686px] min-[76rem]:h-[637px]'),
-})
-const ContactBlock = dynamic(() => import('./contact'), {
-  ssr: false,
-  // Its own height plus the mt-12 / md:mt-16 its CONTACT_LOOK gives it.
-  loading: hold('h-[1187px] min-[324px]:h-[1167px] min-[374px]:h-[1144px] min-[436px]:h-[1112px] sm:h-[1029px] min-[681px]:h-[1006px] md:h-[1037px] lg:h-[575px]'),
-})
-const Footer = dynamic(() => import('./footer'), {
-  ssr: false,
-  // A colophon on a phone, two columns from lg (footer.tsx), a fixed height at each width.
-  loading: hold('h-[529px] bg-background min-[325px]:h-[496px] min-[369px]:h-[452px] min-[414px]:h-[418px] min-[612px]:h-[385px] min-[689px]:h-[341px] md:h-[353px] lg:h-[452px]'),
-})
+const ABOUT_BLOCK =
+  'h-[826px] max-[334px]:h-[908px] min-[335px]:max-[367px]:h-[878px] min-[368px]:max-[373px]:h-[848px] min-[417px]:max-[457px]:h-[796px] min-[458px]:max-[517px]:h-[766px] min-[518px]:max-[607px]:h-[736px] min-[608px]:h-[706px] min-[52rem]:h-[676px] min-[65rem]:h-[646px] min-[72rem]:h-[686px] min-[76rem]:h-[637px]'
+// Its own height plus the mt-12 / md:mt-16 its CONTACT_LOOK gives it.
+const CONTACT_BLOCK =
+  'h-[1187px] min-[324px]:h-[1167px] min-[374px]:h-[1144px] min-[436px]:h-[1112px] sm:h-[1029px] min-[681px]:h-[1006px] md:h-[1037px] lg:h-[575px]'
+// A colophon on a phone, two columns from lg (footer.tsx), a fixed height at each width.
+const FOOTER_BLOCK =
+  'h-[529px] bg-background min-[325px]:h-[496px] min-[369px]:h-[452px] min-[414px]:h-[418px] min-[612px]:h-[385px] min-[689px]:h-[341px] md:h-[353px] lg:h-[452px]'
+
+const loadAbout = () => import('./about')
+const loadContact = () => import('./contact')
+const loadFooter = () => import('./footer')
+const AboutTemplate = dynamic(() => import('./about'), { ssr: false, loading: hold(ABOUT_BLOCK) })
+const ContactBlock = dynamic(() => import('./contact'), { ssr: false, loading: hold(CONTACT_BLOCK) })
+const Footer = dynamic(() => import('./footer'), { ssr: false, loading: hold(FOOTER_BLOCK) })
+const aboutPlace = place(ABOUT_BLOCK)
+const contactPlace = place(CONTACT_BLOCK)
+const footerPlace = place(FOOTER_BLOCK)
 
 /* ---------------------------------------------------------------- hero -- */
 
@@ -201,7 +214,9 @@ function About() {
           intro="Music, family, and the tools I build with."
         />
       </Container>
-      <AboutTemplate />
+      <Soon load={loadAbout} hold={aboutPlace}>
+        <AboutTemplate />
+      </Soon>
     </section>
   )
 }
@@ -220,7 +235,9 @@ function Contact() {
           intro="Write to me directly, or leave a note below."
         />
       </Container>
-      <ContactBlock />
+      <Soon load={loadContact} hold={contactPlace}>
+        <ContactBlock />
+      </Soon>
     </section>
   )
 }
@@ -253,7 +270,9 @@ export function Stage({ children }: { children?: React.ReactNode }) {
         {/* The server page's <noscript> summary, inside the one <main>. */}
         {children}
       </main>
-      <Footer />
+      <Soon load={loadFooter} hold={footerPlace}>
+        <Footer />
+      </Soon>
     </div>
   )
 }
