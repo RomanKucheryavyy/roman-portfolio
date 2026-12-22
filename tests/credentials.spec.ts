@@ -377,6 +377,26 @@ test.describe('Act IV, the frieze', () => {
     expect(await at(), 'paused, it holds').toBe(paused)
   })
 
+  test('from md: the row runs only near the screen, and moves on from where it stood', async ({ page }) => {
+    test.skip(project() === 'mobile', 'the wide layout')
+    await gotoHome(page)
+    await bringFriezeIn(page)
+    const frieze = friezeOf(page)
+    const at = () => frieze.evaluate((root) => getComputedStyle(root.querySelector(':scope > div > div > div')!).transform)
+    const first = await at()
+    await sleep(600)
+    expect(await at(), 'on screen, it runs').not.toBe(first)
+    // Off screen: its frame loop stops, so it holds where it stood.
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await sleep(400)
+    const away = await at()
+    await sleep(600)
+    expect(await at(), 'off screen, it holds').toBe(away)
+    await bringFriezeIn(page)
+    await sleep(600)
+    expect(await at(), 'back on screen, it runs again').not.toBe(away)
+  })
+
   test('from md under reduced motion: the eight standing still in the page column, two to a row, no pause', async ({ page }) => {
     test.skip(project() === 'mobile', 'the wide layout')
     await page.emulateMedia({ reducedMotion: 'reduce' })

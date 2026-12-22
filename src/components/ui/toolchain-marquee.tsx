@@ -46,6 +46,8 @@ export type ToolchainMarqueeProps = Omit<
   duration?: number;
   rows?: number;
   showControl?: boolean;
+  /** [site edit] false stops the rows' frame loops (a frieze off screen does nothing), and they move on from where they stood when it is true again. Published: always running. */
+  running?: boolean;
 };
 
 const defaultStacks: ToolchainItem[][] = [
@@ -103,18 +105,26 @@ function ToolchainGroup({
   );
 }
 
+// [site edit] running: the row's frame callback, registered only while the row runs.
+function RowTicker({ step }: { step: (time: number, delta: number) => void }) {
+  useAnimationFrame(step);
+  return null;
+}
+
 function ToolchainRow({
   direction,
   duration,
   items,
   paused,
   reduceMotion,
+  running = true, // [site edit]
 }: {
   direction: "left" | "right";
   duration: number;
   items: ToolchainItem[];
   paused: boolean;
   reduceMotion: boolean;
+  running?: boolean; // [site edit]
 }) {
   const viewportRef = React.useRef<HTMLDivElement>(null);
   const groupRef = React.useRef<HTMLDivElement>(null);
@@ -150,7 +160,8 @@ function ToolchainRow({
     }
   }, [reduceMotion, x]);
 
-  useAnimationFrame((_time, delta) => {
+  // [site edit] running: the published frame callback, handed to RowTicker.
+  const step = (_time: number, delta: number) => {
     if (reduceMotion || paused) return;
 
     const groupWidth = groupRef.current?.offsetWidth ?? 0;
@@ -160,7 +171,7 @@ function ToolchainRow({
     const progress = (progressRef.current + distance) % groupWidth;
     progressRef.current = progress;
     x.set(direction === "left" ? -progress : progress - groupWidth);
-  });
+  };
 
   return (
     <div
@@ -168,6 +179,7 @@ function ToolchainRow({
       className={styles.viewport}
       data-direction={direction}
     >
+      {running && <RowTicker step={step} />}{/* [site edit] */}
       <motion.div className={styles.track} style={{ x }}>
         {Array.from(
           { length: reduceMotion ? 1 : copyCount },
@@ -192,6 +204,7 @@ export function ToolchainMarquee({
   rows = 3,
   showControl = false,
   stacks,
+  running = true, // [site edit]
   ...props
 }: ToolchainMarqueeProps) {
   const reduceMotion = Boolean(useReducedMotion());
@@ -225,6 +238,7 @@ export function ToolchainMarquee({
             key={index}
             paused={paused}
             reduceMotion={reduceMotion}
+            running={running} // [site edit]
           />
         ))}
       </div>

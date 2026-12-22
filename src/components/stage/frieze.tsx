@@ -244,14 +244,34 @@ const INKS = {
   '--focus-ring': 'var(--stage-gold)',
 } as React.CSSProperties
 
+/**
+ * Whether the row is near the screen: its frame loop runs only then (the
+ * module's `running`), and off screen it holds where it stood, to move on
+ * from there as it comes back (a quarter of a screen before it shows).
+ */
+function useNear(ref: React.RefObject<HTMLElement | null>, on: boolean): boolean {
+  const [near, setNear] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || !on) return
+    const io = new IntersectionObserver((entries) => setNear(entries[entries.length - 1].isIntersecting), { rootMargin: '25% 0px 25% 0px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [ref, on])
+  return near
+}
+
 /** The frieze: always mounted, off screen too (see credentials.tsx). */
 export default function Frieze() {
   const layout = useLayout()
+  const box = useRef<HTMLDivElement>(null)
+  const near = useNear(box, layout === 'row')
   if (layout === 'list') return <Inscription />
 
   const still = layout === 'still'
   const marquee = (
     <ToolchainMarquee
+      running={near}
       role="group"
       aria-label="Salesforce certifications"
       stacks={still ? pairs.map((s) => [...s]) : [items]}
@@ -267,6 +287,6 @@ export default function Frieze() {
   return (
     // The module's own inks, re-pointed at the Stage's: marble words, the
     // ground for its surface and the gold focus ring.
-    <div style={INKS}>{still ? <Container>{marquee}</Container> : marquee}</div>
+    <div ref={box} style={INKS}>{still ? <Container>{marquee}</Container> : marquee}</div>
   )
 }
