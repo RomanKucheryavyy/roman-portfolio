@@ -79,9 +79,8 @@ and unmounts late, so a scroll at its edge never puts it up again. The
 pieces below the first screen mount in their own time (as they come near,
 on the first Tab, or one after another once the page has settled), not all
 as the page hydrates. The globe re-points its lines as it turns instead of
-drawing them anew; Act I's scale runs on the browser's own scroll
-timeline; an entrance waiting below the screen is its first frame in its
-own style, with no layer, until it plays; the rank's sheen rests still
+drawing them anew; an entrance waiting below the screen is its first
+frame in its own style, with no layer, until it plays; the rank's sheen rests still
 between crossings; the footer's glass is drawn only where it shows; and
 the pictures are the size they are drawn at. What would change what he
 sees (the light at 30 fps, the globe coarser or slower, lossy plates)
@@ -308,13 +307,12 @@ waits for his word.
   the step a covered leaf shows, so no site's white header peeks out as a
   pale strip; the same at the wide stack's 12px steps);
   flat, each folio below the screen rises into view once. A link's focus
-  brings its folio to the front. Where the browser has view timelines
-  (Chrome, Safari 26), the stack's scale is the browser's own
-  (StackingCards' `native`, a `[site edit]`): the same scale over the same
-  stretch of scroll, on a view timeline of the stack, with no script on any
-  scroll frame; elsewhere motion's `useScroll` runs it as published. The
-  flat list and reduced motion hold `scale` at none as they hold motion's
-  transform. Each plate is its record's screenshot drawn as the
+  brings its folio to the front. The stack's scale stays motion's
+  (`useScroll`, as published): handed to the browser's own view timeline
+  (2026-12-01) it took a third of the script off a scroll frame, but a
+  phone's swipe there was answered half as fast (34 ms a touch move against
+  17) and the page moved on two frames in three, so it was taken back
+  (**Speed**). Each plate is its record's screenshot drawn as the
   near-lossless WebP beside it (`files.ts` `plateOf`: the same 1280x800, to
   within 2 in 255, a third lighter); the records keep the PNGs.
 
@@ -361,7 +359,7 @@ report-only; `next.config.ts` says what each source is for).
 | Spec | Covers |
 |---|---|
 | `smoke` | Every route and head file, the redirects, a clean console, no request off-origin, the CSP, the server HTML (the JSON-LD Person and its award, the `<noscript>` summary, the rank in llms.txt), the page without WebGL, the hero (the Roman print: no curtain, its only canvas the painting's 2D light canvas, none without WebGL; the name, his words and both ways in from the records; the first screen holding the name, his words, both ways in and his head at 390x844, 375x667 and 1440x900; the name AA where it meets the statue with the light at its brightest: the print behind its letters, without their halo, 3:1 or more), the hero's painting (aria-hidden, inert, nothing to focus, Hercules and the David, the name the largest paint; once landed the intro's living landing: its light and spotlight up, he breathes, the grain flickers, the light draws and moves, only while the hero is on screen: just off screen it is paused, nothing moving and its light still, and a return finds the same painting playing on, while more than a screen away it is gone; its frame loop writes no parallax at rest; an address bar coming and going never mounts it again; on the desktop the spotlight and the figure follow the pointer and come back to rest when it leaves the hero; still under reduced motion, its light drawn once; never without WebGL or for a browser that saves data; its chunk failing leaves the page as it is), the act headers (the numeral alone and large in Cinzel, no rule; the entrance held below the screen and let go whole, never below full when the page lands on one, nothing held under reduced motion; printed as a PDF, nothing held; what waits is held by its own style, `data-held`, never an animation paused at its start), the lazy parts (none mounted as the page hydrates: each 2.4 s or more after load, one after another in page order; the first Tab brings them all; a link to `#contact` mounts those near where it lands without waiting their turn) |
-| `work` | Act I: the phone stack at nine phone sizes from 340x640 to 430x932 (each folio min(528, height − 90) tall and whole, its link clear of the foot, its plate between 112px and 16:10, pinned at 64 + min(i, 3) × 6, the last on screen once stacked), flat at 320x568, in landscape, on a tablet and under reduced motion (each folio below the screen rising once, none on screen ever hidden, none rising in a stack), a link's focus bringing its folio to the front, the wide stack's offsets and no scale under reduced motion, stacking, the scale the browser's own (on its view timeline, at every point of the stack, no script writing it), no frames (no border, rule, rivet, tablet or dashed box), the number as type, the link a text link, the status in italic, 12px and up, nothing shifting; the lighter files (each plate its record's screenshot as WebP, at its size; About's portrait the 512-wide copy) |
+| `work` | Act I: the phone stack at nine phone sizes from 340x640 to 430x932 (each folio min(528, height − 90) tall and whole, its link clear of the foot, its plate between 112px and 16:10, pinned at 64 + min(i, 3) × 6, the last on screen once stacked), flat at 320x568, in landscape, on a tablet and under reduced motion (each folio below the screen rising once, none on screen ever hidden, none rising in a stack), a link's focus bringing its folio to the front, the wide stack's offsets and no scale under reduced motion, no frames (no border, rule, rivet, tablet or dashed box), the number as type, the link a text link, the status in italic, 12px and up, nothing shifting; the lighter files (each plate its record's screenshot as WebP, at its size; About's portrait the 512-wide copy) |
 | `a11y` | axe, any impact, on `/`, on `/` again after a reader's scroll once every entrance has played (nothing left below full), `/resume`, the 404 and the message box's sent and failure panels |
 | `keyboard-walk` | Every Tab stop visible, named, ringed, on screen, not under the top bar: the top bar's sections, "See the work" then "Get in touch", every folio's link, every product's preview, link and Pause (the Alongside Brain's pulse's too), About's links, Contact's channels, the frieze's Pause on desktop (none on a phone) and the message box's panels |
 | `intro` | The Roman intro: shows on a first visit, not again within 12 hours, again after them, with `?intro`, never with a hash, under reduced motion or without scripts; the page comes back at once if the stage's code fails, and at the 8 s fail-safe if it never arrives (and it never shows late); the count in Roman numerals; Skip (focus stays inside); the landing's words from the records; Enter (from the unveil on), Escape (straight to the exit), ArrowDown, PageDown, End, a wheel or swipe during the load and a nav link each lift it onto the page (focus on main, or the section; the page scrolls; the hero's words set in after the lift; the section a nav link lands on never drawn below full once the stage has gone); the component's animation, played: the load (the light at opacity 0 and nothing drawn on it, the word filling as the count climbs, the rule drawing in, the stars out and twinkling, the counts in their outlined pills, ENTER outlined, the hint's line falling, nothing under 12px), the unveil (the flash and the sheen running, the flood opening as its circle, eased open, never closing, to the whole stage; the figures rising) and the living landing (the light canvas shown, drawn and moving, the spotlight up and following the pointer, the figures breathing, the grain moving); its words AA over the light at its brightest (every shaft at its peak, the spotlight under each label) and through the unveil (the sheen and the flash held at each 50 ms; the word 3:1 or more as the sheen crosses it); on a phone held sideways ENTER takes the tap; Tab stays inside and every stop shows, ringed; axe during the load and at the landing; a clean console, no CSP report, nothing off-origin; nothing off screen and no overlapping pills from 320 to 1920 |
@@ -487,10 +485,12 @@ does about it, none of it seen (the rule **Fast, and the same**):
   only once the footer comes within a screen (a shader compiled under the
   hero made Chrome take the repainted painting for the page's largest
   paint, in the name's place).
-- Act I's scale on the browser's view timeline (above); an entrance
-  waiting below the screen held by its own style (`held.ts`, above); the
-  rank's sheen paused while it rests between crossings, playing on in step
-  for the next.
+- An entrance waiting below the screen held by its own style (`held.ts`,
+  above); the rank's sheen paused while it rests between crossings,
+  playing on in step for the next.
+- Tried and taken back: Act I's scale on the browser's view timeline
+  (above, Act I's stack): lighter for the script, slower to answer a
+  finger.
 - Images: Act I's plates as near-lossless WebP, About's portrait at 512
   wide (`files.ts`; `work.spec` checks each file and its size).
 

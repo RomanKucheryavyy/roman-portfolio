@@ -220,11 +220,7 @@ function useRiseIntoView(ref: React.RefObject<HTMLElement | null>) {
  * side or too short, and a phone asking for less motion) StackingCards
  * renders flat (no pin, no offset, no scale): a plain list of the same
  * folios, two columns on tablets. Under reduced motion the wide stack still
- * pins (that is the scroll itself) but no longer scales. Where the browser
- * has view timelines, StackingCards hands them the scale (`native`), so the
- * stack shrinks in step with the scroll with no script on any frame; the
- * flat list and reduced motion hold its `scale` at none as they hold
- * motion's transform.
+ * pins (that is the scroll itself) but no longer scales.
  */
 export function Work() {
   const section = useRef<HTMLElement>(null)
@@ -250,8 +246,6 @@ export function Work() {
       <StackingCards
         totalCards={PROJECTS.length}
         scaleMultiplier={0.018}
-        // The scale on the browser's own scroll timeline where it has one (no script on a scroll frame).
-        native
         className="relative mt-10 flex flex-col gap-4 px-4 stack:block md:mt-16 md:grid md:grid-cols-2 md:gap-6 md:px-12 lg:mt-20 lg:block"
         onFocus={bringToFront}
       >
@@ -266,7 +260,7 @@ export function Work() {
             // folio before it, so it lets the pointer through and only the
             // folio takes it (otherwise every link but the last folio's sits
             // under the next slot and cannot be clicked).
-            className="flat:static flat:h-auto flat:[&>div]:transform-none! flat:[&>div]:scale-none! motion-reduce:[&>div]:transform-none! motion-reduce:[&>div]:scale-none! stack:pointer-events-none stack:h-[calc(var(--card-h)_+_var(--stack-breath))] stack:[&>div]:will-change-transform"
+            className="flat:static flat:h-auto flat:[&>div]:transform-none! motion-reduce:[&>div]:transform-none! stack:pointer-events-none stack:h-[calc(var(--card-h)_+_var(--stack-breath))] stack:[&>div]:will-change-transform"
           >
             <div className="md:h-full stack:pointer-events-auto stack:h-(--card-h)">
               <ProjectCard project={project} index={index} />

@@ -82,8 +82,6 @@ async function folios(page: Page) {
       return {
         position: getComputedStyle(item).position,
         transform: getComputedStyle(item.firstElementChild!).transform,
-        // The stack's scale where the browser runs it on its own scroll timeline (StackingCards `native`).
-        scale: getComputedStyle(item.firstElementChild!).scale,
         height: card.offsetHeight,
         width: card.offsetWidth,
         top: c.top,
@@ -156,7 +154,6 @@ test.describe('Act I on a phone', () => {
       for (const [i, f] of all.entries()) {
         expect(f.position, `folio ${i + 1}`).toBe('static')
         expect(f.transform, `folio ${i + 1}`).toBe('none')
-        expect(f.scale, `folio ${i + 1}`).toBe('none')
         expect(f.wordsOverflow, `folio ${i + 1}`).toBeLessThanOrEqual(1)
         expect(f.description).toBe(PROJECTS[i].description)
         expect(f.plate.height / f.width, `folio ${i + 1}: the plate at 16:10`).toBeCloseTo(0.625, 2)
@@ -174,7 +171,6 @@ test.describe('Act I on a phone', () => {
     for (const f of all) {
       expect(f.position).toBe('static')
       expect(f.transform).toBe('none')
-      expect(f.scale).toBe('none')
     }
     await page.locator('#work [data-stack-item]').nth(4).scrollIntoViewIfNeeded()
     await sleep(300)
@@ -227,41 +223,6 @@ test.describe('Act I on a phone', () => {
       await sleep(200)
     }
     expect(await animatedFolios(page)).toEqual([])
-  })
-
-  test("stacking, the scale is the browser's own: on its scroll timeline, the stack's every point, and no script writing it", async ({ page }) => {
-    await openWork(page, { width: 390, height: 844 })
-    // Each folio's scaled box animates on a view timeline of the stack.
-    const timelines = await page.evaluate(() =>
-      [...document.querySelectorAll('#work [data-stack-item] > div')].map((d) => d.getAnimations().map((a) => a.timeline?.constructor.name).join()),
-    )
-    expect(timelines).toEqual(Array(N).fill('ViewTimeline'))
-    // Nothing writes a style on them while the stack scrolls.
-    await page.evaluate(() => {
-      const w = window as unknown as { writes: number }
-      w.writes = 0
-      const mo = new MutationObserver((records) => (w.writes += records.length))
-      for (const d of document.querySelectorAll('#work [data-stack-item] > div')) mo.observe(d, { attributes: true, attributeFilter: ['style'] })
-    })
-    const geo = await page.evaluate(() => {
-      const stack = document.querySelector('#work [data-stack-item]')!.parentElement!
-      return { top: stack.getBoundingClientRect().top + scrollY, height: stack.offsetHeight, vh: innerHeight }
-    })
-    // At each point, folio i is scaled as useTransform(progress, [i/N, 1], [1, 1 - (N - i) * 0.018]) would have it.
-    for (const p of [0.1, 0.33, 0.5, 0.77, 0.95, 1]) {
-      await page.evaluate((top) => scrollTo({ top, behavior: 'instant' }), Math.round(geo.top + p * (geo.height - geo.vh)))
-      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
-      const progress = await page.evaluate(([top, height]) => (scrollY - top) / (height - innerHeight), [geo.top, geo.height])
-      const drawn = await page.evaluate(() =>
-        [...document.querySelectorAll<HTMLElement>('#work [data-slot="card"]')].map((c) => c.getBoundingClientRect().height / c.offsetHeight),
-      )
-      for (let i = 0; i < N; i++) {
-        const from = i / N
-        const t = Math.min(1, Math.max(0, (progress - from) / (1 - from)))
-        expect(drawn[i], `folio ${i + 1} at ${p}`).toBeCloseTo(1 - (N - i) * 0.018 * t, 2)
-      }
-    }
-    expect(await page.evaluate(() => (window as unknown as { writes: number }).writes), 'style writes while scrolling').toBe(0)
   })
 
   for (const [width, height] of [
@@ -329,7 +290,6 @@ test.describe('Act I on desktop', () => {
       for (const f of all) {
         expect(f.position).toBe('sticky')
         expect(f.transform).toBe('none')
-        expect(f.scale).toBe('none')
       }
     }
   })
