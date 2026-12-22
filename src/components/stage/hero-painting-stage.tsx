@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import OldMastersPreloader, { type OldMastersFigure } from '@/components/ui/old-masters-preloader'
-import { CAST, LIGHT_SCALE, sizeOf } from './cast'
+import { CAST } from './cast'
+import { LIGHT_SCALE, sizeOf } from './stage-cast'
 import { IMPERIAL } from './imperial'
 
 /**

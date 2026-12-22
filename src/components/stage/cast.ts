@@ -70,24 +70,3 @@ export function pastEdge(photo: CastPhoto, h: number, stageW: number, stageH: nu
   const half = ((h / 100) * stageH * (photo.width / photo.height)) / 2
   return Math.ceil(((stageW - half) / stageW) * 100) + 1
 }
-
-/**
- * A cast photograph's natural size, by its file, for the stages to hand the
- * component with each figure (old-masters-preloader's width and height): it
- * places the figure at once instead of loading the file first to measure it.
- */
-export function sizeOf(src: string): { width: number; height: number } | Record<string, never> {
-  for (const photo of Object.values(CAST)) if (photo.src === src) return { width: photo.width, height: photo.height }
-  return {}
-}
-
-/**
- * The backing pixels of every stage's light (the component's canvas of
- * shafts and dust) per CSS pixel. The component draws it at
- * min(1.5, devicePixelRatio) under a 4px blur; at half a pixel the light on
- * screen is the same (measured: no channel more than 3 levels of 255 from
- * the published scale, on a phone at 3x and on 1x and 2x desktops, the
- * shafts at their peak and every mote at its brightest) for a ninth of the
- * pixels to draw on a phone every frame.
- */
-export const LIGHT_SCALE = 0.5

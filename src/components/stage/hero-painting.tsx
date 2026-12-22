@@ -66,29 +66,15 @@ const FAR = '100% 0px 100% 0px'
 /** No intro on screen (none at all, or it has lifted off entirely). */
 const introClear = () => !document.documentElement.hasAttribute('data-intro')
 
-/** Whether this browser draws WebGL at all; the probe's context is let go at once, and its answer kept for the session. */
+/** Whether this browser draws WebGL at all; the probe's context is let go at once. */
 function drawsWebGL(): boolean {
-  const KEY = 'rk:webgl'
-  try {
-    const known = sessionStorage.getItem(KEY)
-    if (known === '1' || known === '0') return known === '1'
-  } catch {
-    // Storage refused: ask the browser itself.
-  }
-  let yes = false
   try {
     const gl = document.createElement('canvas').getContext('webgl')
     gl?.getExtension('WEBGL_lose_context')?.loseContext()
-    yes = !!gl
+    return !!gl
   } catch {
-    yes = false
+    return false
   }
-  try {
-    sessionStorage.setItem(KEY, yes ? '1' : '0')
-  } catch {
-    // Asked again next time.
-  }
-  return yes
 }
 
 export function HeroPainting() {
@@ -105,23 +91,20 @@ export function HeroPainting() {
     let clear = introClear()
     // Mounted from NEAR, kept until FAR (and never while the intro is up).
     const update = () => setLive((was) => idle && clear && (near || (was && !far)))
-    // The last entry of a batch is the box's current state.
-    const watchNear = new IntersectionObserver(
-      (entries) => {
-        near = entries[entries.length - 1].isIntersecting
+    // Each watch hands on the box's current state (the last entry of a batch).
+    const watch = (rootMargin: string, seen: (inView: boolean) => void) =>
+      new IntersectionObserver((entries) => seen(entries[entries.length - 1].isIntersecting), { rootMargin })
+    const watches = [
+      watch(NEAR, (inView) => {
+        near = inView
         update()
-      },
-      { rootMargin: NEAR },
-    )
-    const watchFar = new IntersectionObserver(
-      (entries) => {
-        far = !entries[entries.length - 1].isIntersecting
+      }),
+      watch(FAR, (inView) => {
+        far = !inView
         update()
-      },
-      { rootMargin: FAR },
-    )
-    const watchView = new IntersectionObserver((entries) => setOnScreen(entries[entries.length - 1].isIntersecting))
-    const watches = [watchNear, watchFar, watchView]
+      }),
+      watch('0px', setOnScreen),
+    ]
     const intro = new MutationObserver(() => {
       clear = introClear()
       update()

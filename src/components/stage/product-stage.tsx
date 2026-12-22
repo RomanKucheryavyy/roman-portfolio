@@ -41,7 +41,6 @@ const ProductStageCard = dynamic(() => import('./product-stage-card'), { ssr: fa
 const NEAR = '75% 0px 150% 0px'
 const FAR = '100% 0px 200% 0px'
 
-
 export function ProductStage({ product, index }: { product: Product; index: number }) {
   const ref = useRef<HTMLDivElement>(null)
   const [live, setLive] = useState(false)
@@ -49,25 +48,14 @@ export function ProductStage({ product, index }: { product: Product; index: numb
   useEffect(() => {
     const el = ref.current
     if (!el) return
-    // The last entry of a batch is the card's current state.
-    const near = new IntersectionObserver(
-      (entries) => {
-        if (entries[entries.length - 1].isIntersecting) setLive(true)
-      },
-      { rootMargin: NEAR },
-    )
-    const far = new IntersectionObserver(
-      (entries) => {
-        if (!entries[entries.length - 1].isIntersecting) setLive(false)
-      },
-      { rootMargin: FAR },
-    )
-    near.observe(el)
-    far.observe(el)
-    return () => {
-      near.disconnect()
-      far.disconnect()
+    // Each watch hands on the card's current state (the last entry of a batch).
+    const watch = (rootMargin: string, seen: (inView: boolean) => void) => {
+      const io = new IntersectionObserver((entries) => seen(entries[entries.length - 1].isIntersecting), { rootMargin })
+      io.observe(el)
+      return io
     }
+    const watches = [watch(NEAR, (inView) => inView && setLive(true)), watch(FAR, (inView) => inView || setLive(false))]
+    return () => watches.forEach((io) => io.disconnect())
   }, [])
 
   return (
