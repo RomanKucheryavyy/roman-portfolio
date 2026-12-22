@@ -521,6 +521,19 @@ test.describe('the lazy parts', () => {
     expect(order, 'in page order').toEqual(names)
   })
 
+  test("from lg the footer's glass comes after the reader's first input, before they reach it, and never before", async ({ page }) => {
+    test.skip(project() !== 'desktop', 'drawn from lg, in WebGL')
+    await timeParts(page)
+    await page.goto('/')
+    await expect.poll(async () => 'footer' in (await read(page)).seen, { timeout: 30_000 }).toBe(true)
+    await page.waitForTimeout(1500)
+    // Before any input its shader would repaint the hero's painting into the page's largest paint.
+    expect(await page.locator('footer canvas').count(), 'the glass, before any input').toBe(0)
+    await page.keyboard.press('Shift')
+    await expect(page.locator('footer canvas').first(), 'the glass, after a key, at the top of the page').toBeAttached({ timeout: 10_000 })
+    expect(await page.evaluate(() => scrollY)).toBe(0)
+  })
+
   test('the first Tab brings them all, without waiting their turn', async ({ page }) => {
     // The previews (first in turn) held back: only the Tab can bring the rest.
     await holdPreviews(page)

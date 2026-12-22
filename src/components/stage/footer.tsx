@@ -68,11 +68,16 @@ const FOOTER_LOOK = cn(
  * Below lg the glass is hidden (above), so it is not drawn at all there: no
  * WebGL context and no shader compiled for a box nobody sees. It comes
  * (and goes) with the width. From lg it comes as the footer comes within a
- * screen of the reader (and then stays), not as the footer mounts: the
- * footer mounts soon after the page settles (soon.tsx), and a shader
- * compiled then, under the hero, made Chrome take the hero's painting,
- * repainted, for the page's largest paint in the name's place.
+ * screen of the reader, or sooner: in the first idle moment after the
+ * reader's first input (a key, a click, a wheel or a touch), so for anyone
+ * who has scrolled or clicked it is there before they reach the footer,
+ * even with a jump to the end. Never before that input: a shader compiled
+ * then made Chrome take the hero's painting, repainted, for the page's
+ * largest paint in the name's place (measured: Hercules at 7 s), and the
+ * first input settles that measure for good. It is drawn once (it does not
+ * move).
  */
+const INPUTS = ['keydown', 'pointerdown', 'wheel', 'touchstart'] as const
 const WIDE = '(min-width: 64rem)'
 const wide = {
   subscribe(change: () => void) {
@@ -88,26 +93,49 @@ const wide = {
 export default function Footer() {
   const glass = useSyncExternalStore(wide.subscribe, wide.read, wide.server)
   const box = useRef<HTMLDivElement>(null)
-  const [near, setNear] = useState(false)
+  const [ready, setReady] = useState(false)
   useEffect(() => {
     const el = box.current
-    if (!el || near) return
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (!entries[entries.length - 1].isIntersecting) return
-        io.disconnect()
-        setNear(true)
-      },
-      { rootMargin: '100% 0px 100% 0px' },
-    )
+    if (!el || !glass || ready) return
+    const go = () => setReady(true)
+    const io = new IntersectionObserver((entries) => entries[entries.length - 1].isIntersecting && go(), { rootMargin: '100% 0px 100% 0px' })
     io.observe(el)
-    return () => io.disconnect()
-  }, [near])
+    let cancel: (() => void) | null = null
+    const acted = () => {
+      if (cancel) return
+      for (const type of INPUTS) removeEventListener(type, acted, true)
+      // Safari has no requestIdleCallback: a moment later stands in.
+      if (typeof window.requestIdleCallback === 'function') {
+        const id = window.requestIdleCallback(go, { timeout: 1000 })
+        cancel = () => window.cancelIdleCallback(id)
+      } else {
+        const id = window.setTimeout(go, 50)
+        cancel = () => window.clearTimeout(id)
+      }
+    }
+    for (const type of INPUTS) addEventListener(type, acted, { capture: true, passive: true })
+    // An input before the footer mounted counts too (where the browser keeps it).
+    let first: PerformanceObserver | null = null
+    try {
+      first = new PerformanceObserver((list) => {
+        if (!list.getEntries().length) return
+        first?.disconnect()
+        acted()
+      })
+      first.observe({ type: 'first-input', buffered: true })
+    } catch {}
+    return () => {
+      first?.disconnect()
+      io.disconnect()
+      for (const type of INPUTS) removeEventListener(type, acted, true)
+      cancel?.()
+    }
+  }, [glass, ready])
   return (
     // A plain block (the footer's own box), watched for when it comes near.
     <div ref={box}>
       <FooterSection5
-        glass={glass && near}
+        glass={glass && ready}
         wordmarkAs="p"
         brand={PERSON.first}
         logo={
