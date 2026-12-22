@@ -454,6 +454,74 @@ test.describe('the home page', () => {
 })
 
 /**
+ * The heavy parts below the first screen (soon.tsx): not mounted as the
+ * page hydrates, but each in its own time: as its place comes near, on the
+ * first Tab, or one after another once the page has settled. Each part's
+ * first appearance is timed against the page's load event.
+ */
+test.describe('the lazy parts', () => {
+  const PARTS = {
+    previews: '#products [data-preview]',
+    road: '#experience li',
+    frieze: '[aria-label="Salesforce certifications"]',
+    about: '#about [aria-label="Keywords"]',
+    contact: '#contact form',
+    footer: 'footer',
+  }
+  const timeParts = (page: Page) =>
+    page.addInitScript((parts) => {
+      const w = window as unknown as { seen: Record<string, number>; loaded: number }
+      w.seen = {}
+      w.loaded = Infinity
+      addEventListener('load', () => (w.loaded = performance.now()))
+      const look = () => {
+        for (const [name, sel] of Object.entries(parts)) if (!(name in w.seen) && document.querySelector(sel)) w.seen[name] = performance.now()
+      }
+      new MutationObserver(look).observe(document, { childList: true, subtree: true })
+    }, PARTS)
+  const read = (page: Page) =>
+    page.evaluate(() => {
+      const w = window as unknown as { seen: Record<string, number>; loaded: number }
+      return { seen: w.seen, loaded: w.loaded }
+    })
+
+  test('none mounts as the page hydrates: once it has settled, one after another in page order, each in its block', async ({ page }) => {
+    await timeParts(page)
+    await gotoHome(page)
+    const { seen, loaded } = await read(page)
+    const names = Object.keys(PARTS)
+    for (const name of names) expect(seen[name] - loaded, `${name}, ms after load`).toBeGreaterThanOrEqual(900)
+    const order = [...names].sort((a, b) => seen[a] - seen[b])
+    expect(order, 'in page order').toEqual(names)
+  })
+
+  test('the first Tab brings them all at once, ahead of their time', async ({ page }) => {
+    await timeParts(page)
+    await page.goto('/')
+    await expect(page.locator('#hero-title')).toBeVisible()
+    await page.keyboard.press('Tab')
+    const pressed = await page.evaluate(() => performance.now())
+    await expect(page.locator('footer')).toBeAttached({ timeout: 10_000 })
+    const { seen, loaded } = await read(page)
+    for (const name of Object.keys(PARTS)) {
+      expect(seen[name], `${name} mounted`).toBeDefined()
+      expect(seen[name] - Math.max(pressed, loaded), `${name}, ms after the Tab`).toBeLessThan(900)
+    }
+  })
+
+  test('a link to #contact mounts the card it lands on at once, and what is near it', async ({ page }) => {
+    await timeParts(page)
+    await page.goto('/#contact')
+    await expect(page.locator('#contact form')).toBeAttached({ timeout: 10_000 })
+    const { seen, loaded } = await read(page)
+    expect(seen.contact - loaded, 'the contact card, ms after load').toBeLessThan(900)
+    // The act before it (About) is within two screens either way, and so is the footer.
+    await expect(page.locator(PARTS.about)).toBeAttached()
+    await expect(page.locator('footer')).toBeAttached()
+  })
+})
+
+/**
  * Every act header's entrance (section-header.tsx, reveal.ts): the numeral
  * alone as the chapter mark, then the kicker, the h2 and the intro, each
  * part held only while the header waits below the screen, played once as
