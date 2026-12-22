@@ -607,9 +607,10 @@ const OM_CSS = `
 }
 `
 
-// [site edit] paused: every CSS animation on the stage holds where it is, and plays on from there.
+// [site edit] paused: every CSS animation on the stage (each one OM_CSS declares, named here so the rule is
+// matched against those elements alone, not every element on the page) holds where it is, and plays on from there.
 const OM_SITE_CSS = `
-.om-root[data-paused="true"] *, .om-root[data-paused="true"] *::before, .om-root[data-paused="true"] *::after { animation-play-state: paused !important; }
+.om-root[data-paused="true"] .om-flash, .om-root[data-paused="true"] .om-grain, .om-root[data-paused="true"] .om-ring-spin, .om-root[data-paused="true"] .om-sheen, .om-root[data-paused="true"] .om-fig-in, .om-root[data-paused="true"] .om-star svg, .om-root[data-paused="true"] .om-hint i { animation-play-state: paused !important; }
 `
 
 const STAR_PATH = "M12 0C12.6 6.8 17.2 11.4 24 12C17.2 12.6 12.6 17.2 12 24C11.4 17.2 6.8 12.6 0 12C6.8 11.4 11.4 6.8 12 0Z"

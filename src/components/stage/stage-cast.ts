@@ -21,10 +21,14 @@ export function sizeOf(src: string): { width: number; height: number } | Record<
 /**
  * The backing pixels of every stage's light (the component's canvas of
  * shafts and dust) per CSS pixel. The component draws it at
- * min(1.5, devicePixelRatio) under a 4px blur; at half a pixel the light on
- * screen is the same (measured: no channel more than 3 levels of 255 from
- * the published scale, on a phone at 3x and on 1x and 2x desktops, the
- * shafts at their peak and every mote at its brightest) for a ninth of the
- * pixels to draw on a phone every frame.
+ * min(1.5, devicePixelRatio) under a 4px blur; at three quarters of a pixel
+ * the light on screen is the same (measured: no channel more than 3 levels
+ * of 255 from the published scale, on a phone at 3x and on 1x and 2x
+ * desktops, the shafts at their peak and every mote at its brightest), for
+ * a quarter of the pixels to draw and hand on on a phone every frame. Not
+ * less: at half a pixel a phone's title card (390 × 480) would be a canvas
+ * under 257 × 256 pixels, which WebKit draws in software, on the page's own
+ * thread (its minimum area for an accelerated canvas); at three quarters
+ * the smallest stage, 320 × 480, is 240 × 360.
  */
-export const LIGHT_SCALE = 0.5
+export const LIGHT_SCALE = 0.75
