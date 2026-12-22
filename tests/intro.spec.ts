@@ -190,6 +190,11 @@ test.describe('what it says', () => {
   test('the published animation plays: the word fills, the rule draws in, the stars twinkle, the counts in their pills; nothing under 12px', async ({ page }) => {
     await openIntro(page)
     const root = page.locator(`${LAYER} .om-root`)
+    // Through the load the light stands at opacity 0 (it comes up at the
+    // unveil), and nothing is drawn on it while it can't be seen.
+    expect(await phase(page)).toBe('load')
+    expect(await root.locator('canvas.om-light').evaluate((el) => Number(getComputedStyle(el).opacity))).toBe(0)
+    expect((await lightPrint(page)).drawn, 'the light drawn during the load').toBe(false)
     // The word fills from the floor as the load climbs.
     const fills: number[] = []
     for (let i = 0; i < 60 && (await phase(page)) === 'load'; i++) {

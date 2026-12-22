@@ -650,14 +650,52 @@ test.describe('the title cards', () => {
     }
     await expect.poll(async () => Number(await light.evaluate((el) => getComputedStyle(el).opacity)), { timeout: 10_000 }).toBeGreaterThan(0.9)
     await expect.poll(moving, { timeout: 10_000 }).toBe(true)
-    // Just below the screen (still mounted, a screen and a half ahead): still.
+    // Just below the screen (still mounted, a screen and a half ahead): still,
+    // and everything else on its stage with it: it is paused, and none of
+    // its loops (the stars' twinkle, the statue's bob, the grain) runs.
+    await card.locator('.om-root').evaluate((el) => ((el as HTMLElement & { __seen?: boolean }).__seen = true))
     await card.evaluate((el) => window.scrollBy({ top: el.getBoundingClientRect().top - window.innerHeight - 40, behavior: 'instant' }))
     await expect(card.locator('.om-root')).toBeAttached()
+    await expect(card.locator('.om-root')).toHaveAttribute('data-paused', 'true')
     await expect.poll(moving, { timeout: 10_000, message: 'the light off screen' }).toBe(false)
     expect(await moving(), 'the light off screen, still').toBe(false)
-    // Back on screen: it runs again.
+    const looping = () => card.evaluate((el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === 'running' && a.effect?.getTiming().iterations === Infinity).length)
+    expect(await looping(), 'loops running off screen').toBe(0)
+    // Back on screen: it runs again, the same stage (not mounted again).
     await card.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+    await expect(card.locator('.om-root')).not.toHaveAttribute('data-paused', 'true')
+    expect(await card.locator('.om-root').evaluate((el) => !!(el as HTMLElement & { __seen?: boolean }).__seen), 'the same stage').toBe(true)
     await expect.poll(moving, { timeout: 10_000 }).toBe(true)
+    await expect.poll(looping).toBeGreaterThan(0)
+  })
+
+  test('a card is not taken down and put up again at the edge of its window, nor by the address bar', async ({ page }) => {
+    await gotoHome(page)
+    const card = cardOf(page, PRODUCTS[0].id)
+    await card.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+    await expect(card.locator('.om-root[data-phase="landing"]')).toBeAttached({ timeout: 40_000 })
+    await card.locator('.om-root').evaluate((el) => ((el as HTMLElement & { __seen?: boolean }).__seen = true))
+    const same = () => card.locator('.om-root').evaluate((el) => !!(el as HTMLElement & { __seen?: boolean }).__seen)
+    // Back and forth across the line it mounts at from above (three quarters
+    // of a screen past the top of the screen): it stays, held still.
+    for (let i = 0; i < 3; i++) {
+      await card.evaluate((el) => window.scrollBy({ top: el.getBoundingClientRect().bottom + window.innerHeight * 0.8, behavior: 'instant' }))
+      await page.waitForTimeout(200)
+      await card.evaluate((el) => window.scrollBy({ top: el.getBoundingClientRect().bottom + window.innerHeight * 0.7, behavior: 'instant' }))
+      await page.waitForTimeout(200)
+    }
+    expect(await same(), 'the same stage after crossing its edge above').toBe(true)
+    // The address bar: the window 80px shorter and back, three times, the card on screen.
+    await card.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+    const size = page.viewportSize()!
+    for (let i = 0; i < 3; i++) {
+      await page.setViewportSize({ width: size.width, height: size.height - 80 })
+      await page.waitForTimeout(250)
+      await page.setViewportSize(size)
+      await page.waitForTimeout(250)
+    }
+    expect(await same(), 'the same stage after the address bar').toBe(true)
+    await expect(card.locator('.om-root')).toHaveAttribute('data-phase', 'landing')
   })
 
   test("a card's words hold AA through its light: the word 3:1 as the flash and the sheen cross it, the eyebrow and the number 4.5:1 then and under the light at its peak", async ({ page }) => {

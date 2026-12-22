@@ -199,13 +199,67 @@ test.describe('the home page', () => {
     const lcp = await page.evaluate(() => (window as unknown as { __lcp: string[] }).__lcp)
     expect(lcp.at(-1), `largest paints: ${lcp.join(', ')}`).toBe('name')
     if (project() === 'no-webgl') return
-    // Only on screen: with the hero scrolled away the painting is gone, its light and its loops with it, and the grain is still.
-    await page.evaluate(() => window.scrollTo(0, document.getElementById('work')!.offsetTop + 400))
+    // Only on screen: with the hero scrolled just off screen the painting
+    // holds still where it is (its light, its loops, its bob and the grain),
+    // and stays, so a return finds it as it was, not put up again.
+    await painting.locator('.om-root').evaluate((el) => ((el as HTMLElement & { __seen?: boolean }).__seen = true))
+    await page.evaluate(() => window.scrollTo(0, document.getElementById('top')!.offsetHeight + 200))
+    await expect(painting.locator('.om-root')).toHaveAttribute('data-paused', 'true')
+    await expect.poll(() => heroMotion(page), { message: 'what moves in the hero just off screen' }).toEqual([])
+    const held = await lightPrint(page)
+    await page.waitForTimeout(700)
+    expect((await lightPrint(page)).hash, 'the light just off screen holds still').toBe(held.hash)
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await expect(painting.locator('.om-root')).not.toHaveAttribute('data-paused', 'true')
+    expect(await painting.locator('.om-root').evaluate((el) => !!(el as HTMLElement & { __seen?: boolean }).__seen), 'the same painting, not mounted again').toBe(true)
+    await expect.poll(() => heroMotion(page), { message: 'what moves in the hero back on screen' }).toEqual(expect.arrayContaining(['om-bob', 'grain']))
+    await expect.poll(async () => (await lightPrint(page)).hash, { message: 'the light moves again', timeout: 5000 }).not.toBe(held.hash)
+    // Far from the screen (more than a screen away) it is gone, its light and its loops with it, and the grain is still.
+    await page.evaluate(() => window.scrollTo(0, document.getElementById('top')!.offsetHeight + window.innerHeight * 2.2))
     await expect(painting.locator('*')).toHaveCount(0, { timeout: 10_000 })
     expect(await heroMotion(page), 'what moves in the hero off screen').toEqual([])
     // Back on screen, it comes back.
     await page.evaluate(() => window.scrollTo(0, 0))
     await expect(painting.locator('[data-shown="true"] canvas.om-light')).toBeAttached({ timeout: 15_000 })
+  })
+
+  test("the hero painting's frame loop sleeps once it has settled, and an address bar coming and going never puts it up again", async ({ page }) => {
+    test.skip(project() === 'no-webgl', 'no painting without WebGL')
+    // Every frame loop on the page, counted by what it runs: the painting's
+    // own loop (the component's tick, which writes its parallax) is told
+    // apart from its light (which only draws) by the style it writes.
+    await page.addInitScript(() => {
+      const w = window as unknown as { __writes: number }
+      w.__writes = 0
+      const set = CSSStyleDeclaration.prototype.setProperty
+      CSSStyleDeclaration.prototype.setProperty = function (name: string, ...rest: [string | null, string?]) {
+        if (name.startsWith('--om-p') || name.startsWith('--om-s')) w.__writes++
+        return set.call(this, name, ...rest)
+      }
+    })
+    await gotoHome(page)
+    const painting = page.locator('[data-hero-painting]')
+    await expect(painting.locator('[data-shown="true"] .om-fig img')).toBeAttached({ timeout: 30_000 })
+    await page.waitForTimeout(1500)
+    // At rest, with no pointer over it: no parallax written, frame after frame.
+    const writes = () => page.evaluate(() => (window as unknown as { __writes: number }).__writes)
+    const before = await writes()
+    await page.waitForTimeout(1000)
+    expect((await writes()) - before, 'parallax written in a second at rest').toBe(0)
+    // Its light still moves (the component's own animation, not the loop that sleeps).
+    const first = await lightPrint(page)
+    await expect.poll(async () => (await lightPrint(page)).hash, { timeout: 5000 }).not.toBe(first.hash)
+    // The address bar: the window 80px shorter and back, three times.
+    await painting.locator('.om-root').evaluate((el) => ((el as HTMLElement & { __seen?: boolean }).__seen = true))
+    const size = page.viewportSize()!
+    for (let i = 0; i < 3; i++) {
+      await page.setViewportSize({ width: size.width, height: size.height - 80 })
+      await page.waitForTimeout(250)
+      await page.setViewportSize(size)
+      await page.waitForTimeout(250)
+    }
+    expect(await painting.locator('.om-root').evaluate((el) => !!(el as HTMLElement & { __seen?: boolean }).__seen), 'the same painting').toBe(true)
+    await expect(painting.locator('[data-shown="true"]')).toBeAttached()
   })
 
   test('under reduced motion the hero painting stands still: its light drawn once, nothing moving', async ({ page }) => {
