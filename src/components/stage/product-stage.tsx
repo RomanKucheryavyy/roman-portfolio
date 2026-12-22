@@ -48,15 +48,17 @@ export function ProductStage({ product, index }: { product: Product; index: numb
   useEffect(() => {
     const el = ref.current
     if (!el) return
-    // Each watch hands on the card's current state (the last entry of a batch).
-    const watch = (rootMargin: string, seen: (inView: boolean) => void) => {
-      const io = new IntersectionObserver((entries) => seen(entries[entries.length - 1].isIntersecting), { rootMargin })
-      io.observe(el)
-      return io
-    }
-    const watches = [watch(NEAR, (inView) => inView && setLive(true)), watch(FAR, (inView) => inView || setLive(false))]
-    return () => watches.forEach((io) => io.disconnect())
-  }, [])
+    // One watch at a time: for NEAR while the card is down, for FAR while it is up.
+    const watch = new IntersectionObserver(
+      (entries) => {
+        // The last entry is the card's current state.
+        if (entries[entries.length - 1].isIntersecting !== live) setLive(!live)
+      },
+      { rootMargin: live ? FAR : NEAR },
+    )
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [live])
 
   return (
     <div

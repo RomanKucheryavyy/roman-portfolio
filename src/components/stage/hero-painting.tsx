@@ -79,43 +79,24 @@ function drawsWebGL(): boolean {
 
 export function HeroPainting() {
   const ref = useRef<HTMLDivElement>(null)
+  // Ready: the browser idle, saving no data, drawing WebGL, and no intro up.
+  const [ready, setReady] = useState(false)
   const [live, setLive] = useState(false)
   const [onScreen, setOnScreen] = useState(false)
 
   useEffect(() => {
-    const el = ref.current
-    if (!el) return
     let idle = false
-    let near = false
-    let far = false
     let clear = introClear()
-    // Mounted from NEAR, kept until FAR (and never while the intro is up).
-    const update = () => setLive((was) => idle && clear && (near || (was && !far)))
-    // Each watch hands on the box's current state (the last entry of a batch).
-    const watch = (rootMargin: string, seen: (inView: boolean) => void) =>
-      new IntersectionObserver((entries) => seen(entries[entries.length - 1].isIntersecting), { rootMargin })
-    const watches = [
-      watch(NEAR, (inView) => {
-        near = inView
-        update()
-      }),
-      watch(FAR, (inView) => {
-        far = !inView
-        update()
-      }),
-      watch('0px', setOnScreen),
-    ]
+    const update = () => setReady(idle && clear)
     const intro = new MutationObserver(() => {
       clear = introClear()
       update()
     })
     intro.observe(document.documentElement, { attributes: true, attributeFilter: ['data-intro'] })
-    for (const watch of watches) watch.observe(el)
     const done = () => {
       // Asked once, when the browser is idle: nothing more happens for a
       // browser that saves data, or one without WebGL.
       if (savesData() || !drawsWebGL()) {
-        for (const watch of watches) watch.disconnect()
         intro.disconnect()
         return
       }
@@ -130,12 +111,28 @@ export function HeroPainting() {
     const ric = typeof window.requestIdleCallback === 'function'
     const id = ric ? window.requestIdleCallback(done, { timeout: IDLE_TIMEOUT_MS }) : window.setTimeout(done, 200)
     return () => {
-      for (const watch of watches) watch.disconnect()
       intro.disconnect()
       if (ric) window.cancelIdleCallback(id)
       else window.clearTimeout(id)
     }
   }, [])
+
+  // One watch at a time on the edge: for NEAR while the painting is down,
+  // for FAR while it is up, and then for the screen itself (it is paused
+  // off screen). Each hands on the box's current state (a batch's last entry).
+  useEffect(() => {
+    const el = ref.current
+    if (!el || !ready) return
+    const now = (entries: IntersectionObserverEntry[]) => entries[entries.length - 1].isIntersecting
+    const edge = new IntersectionObserver((entries) => now(entries) !== live && setLive(!live), { rootMargin: live ? FAR : NEAR })
+    const screen = live ? new IntersectionObserver((entries) => setOnScreen(now(entries))) : null
+    edge.observe(el)
+    screen?.observe(el)
+    return () => {
+      edge.disconnect()
+      screen?.disconnect()
+    }
+  }, [ready, live])
 
   return (
     <div ref={ref} aria-hidden="true" inert data-hero-painting="" className="pointer-events-none absolute inset-0">
