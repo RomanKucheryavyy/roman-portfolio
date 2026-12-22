@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { PortfolioTemplate, type PortfolioBadge } from '@/components/ui/portfolio-hero-physics'
 import { PERSON, ROLES, SKILLS } from '@/lib/content'
+import { portraitOf } from './files'
 import { hold } from './held'
 
 /**
@@ -201,7 +202,7 @@ export default function About() {
         name={PERSON.name}
         role={`${ROLES[0].title} · ${ROLES[0].company}`}
         bio={BIO}
-        avatar={PERSON.photo}
+        avatar={portraitOf(PERSON.photo)}
         links={[
           { label: 'LinkedIn', href: PERSON.links.linkedin },
           { label: 'GitHub', href: PERSON.links.github },
