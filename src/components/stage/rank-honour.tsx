@@ -33,7 +33,8 @@ import { GILT, PALETTE } from './imperial'
  * The entrance, once, when a third of it is in view: the glory, the laurel
  * growing up from its stems to the crown, the words one after another,
  * then a sheen of light across the name. After that the sheen comes round
- * every few seconds, only while it is on screen; the rays hold still. If
+ * every few seconds, only while it is on screen (resting, held still,
+ * between crossings); the rays hold still. If
  * any of it is already on screen when the page starts (a link to
  * #credentials, a restored scroll), there is no entrance: nothing seen is
  * hidden to be brought in again. Under reduced motion all of it stands
@@ -144,6 +145,34 @@ export function RankHonour({ className }: { className?: string }) {
       { backgroundPosition: '0% 0' },
     ], { duration: SHEEN_EVERY, delay: seen ? 600 : 2600 })
 
+    // Between crossings the sheen rests, parked off the letters for the
+    // rest of its cycle: there the loop holds still, paused where it rests
+    // (the same parked sheen, so nothing to draw anew on every frame), and
+    // plays on, in step, for the next crossing.
+    let wanted = false
+    let rest = 0
+    const pace = () => {
+      window.clearTimeout(rest)
+      for (const a of loops) {
+        if (!wanted) {
+          a.pause()
+          continue
+        }
+        const t = Number(a.currentTime ?? 0) - Number(a.effect?.getTiming().delay ?? 0)
+        const phase = t < 0 ? t : t % SHEEN_EVERY
+        if (phase < SHEEN_CROSS) {
+          a.play()
+          rest = window.setTimeout(pace, SHEEN_CROSS - phase + 20)
+        } else {
+          a.pause()
+          rest = window.setTimeout(() => {
+            a.currentTime = Number(a.currentTime ?? 0) + (SHEEN_EVERY - phase)
+            pace()
+          }, SHEEN_EVERY - phase)
+        }
+      }
+    }
+
     let entered = seen
     const io = new IntersectionObserver(
       (entries) => {
@@ -157,10 +186,8 @@ export function RankHonour({ className }: { className?: string }) {
             else a.play()
           }
         }
-        for (const a of loops) {
-          if (entered && entry.isIntersecting) a.play()
-          else a.pause()
-        }
+        wanted = entered && entry.isIntersecting
+        pace()
       },
       { threshold: [0, 0.33] },
     )
@@ -171,6 +198,8 @@ export function RankHonour({ className }: { className?: string }) {
     const still = () => {
       if (!reduce.matches) return
       for (const a of entrance) if (a.playState !== 'idle') a.finish()
+      wanted = false
+      window.clearTimeout(rest)
       for (const a of loops) a.cancel()
       io.disconnect()
     }
@@ -178,6 +207,7 @@ export function RankHonour({ className }: { className?: string }) {
 
     return () => {
       io.disconnect()
+      window.clearTimeout(rest)
       reduce.removeEventListener('change', still)
       for (const a of [...entrance, ...loops]) a.cancel()
     }

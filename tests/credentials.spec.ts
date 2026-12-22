@@ -31,6 +31,27 @@ function motion(page: Page) {
   })
 }
 
+/**
+ * Whether the sheen crosses the rank's name within `ms`: its gradient seen
+ * anywhere between its two parked ends (100% before a crossing, 0% after).
+ */
+const crosses = (page: Page, ms: number) =>
+  honourOf(page).evaluate(
+    (box, ms) =>
+      new Promise<boolean>((resolve) => {
+        const name = box.querySelector('.rk-award > div > :nth-child(2)')!
+        const start = performance.now()
+        const look = () => {
+          const x = getComputedStyle(name).backgroundPositionX
+          if (x !== '0%' && x !== '100%') resolve(true)
+          else if (performance.now() - start > ms) resolve(false)
+          else requestAnimationFrame(look)
+        }
+        look()
+      }),
+    ms,
+  )
+
 /** The opacity each of the honour's words is drawn at. */
 const wordOpacities = (page: Page) =>
   honourOf(page).evaluate((box, words) => words.map((w) => Number(getComputedStyle(box.querySelector(w)!).opacity)), WORDS)
@@ -112,7 +133,11 @@ test.describe('Act IV, the rank', () => {
     await expect.poll(() => motion(page).then((m) => m.entrance), { timeout: 20_000 }).toBe(0)
     expect((await wordOpacities(page)).every((o) => o === 1), 'every word drawn in full').toBe(true)
     // What keeps going while it is on screen: the sheen across the name, and nothing else.
-    await expect.poll(() => motion(page)).toEqual({ total: 1, entrance: 0, running: 1 })
+    expect(await motion(page).then((m) => [m.total, m.entrance])).toEqual([1, 0])
+    expect(await crosses(page, 10_000), 'the sheen crosses the name').toBe(true)
+    // Between crossings it rests, parked, and holds still (nothing drawn anew on every frame).
+    await expect.poll(() => motion(page).then((m) => m.running), { timeout: 12_000 }).toBe(0)
+    expect(await crosses(page, 10_000), 'and comes round again').toBe(true)
     // The glory is a still sunburst: its rays never turn.
     const rays = await honourOf(page).locator('[data-rays]').evaluate((el) => ({ animations: el.getAnimations().length, transform: getComputedStyle(el).transform }))
     expect(rays).toEqual({ animations: 0, transform: 'none' })
@@ -120,8 +145,9 @@ test.describe('Act IV, the rank', () => {
     // Off screen, all of it holds still.
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
     await expect.poll(() => motion(page).then((m) => m.running)).toBe(0)
+    expect(await crosses(page, 8000), 'off screen, the sheen never comes round').toBe(false)
     await bringIn(page)
-    await expect.poll(() => motion(page).then((m) => m.running)).toBe(1)
+    expect(await crosses(page, 10_000), 'back on screen, it does').toBe(true)
   })
 
   test('opens finished when the page lands on it: nothing seen is hidden to be brought in again', async ({ page }) => {
@@ -151,7 +177,7 @@ test.describe('Act IV, the rank', () => {
     expect(await page.evaluate(() => (window as unknown as { __low: number[] }).__low), 'the lowest opacity of each word while on screen').toEqual([1, 1, 1])
     expect((await motion(page)).entrance, 'no entrance').toBe(0)
     // Its sheen still comes round.
-    await expect.poll(() => motion(page).then((m) => m.running)).toBe(1)
+    expect(await crosses(page, 10_000)).toBe(true)
   })
 
   test('stands still and whole under reduced motion', async ({ page }) => {
