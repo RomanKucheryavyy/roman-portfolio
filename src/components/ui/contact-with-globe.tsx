@@ -146,6 +146,52 @@ function interpolateProjection(
   return projection;
 }
 
+// [site edit] A country wholly on the far side of the globe draws nothing
+// (d3 clips it away to an empty path), so the turning globe skips its
+// projection: each country's outline lies within a small cap of the sphere
+// (its points' mean direction and their widest angle from it, every cap
+// under 52 degrees), and a cap more than a degree past the horizon cannot
+// reach the visible half. Only for the orthographic globe, whose horizon is
+// that 90 degree circle.
+type Cap = { x: number; y: number; z: number; r: number } | null;
+const caps = new WeakMap<GeoFeature, Cap>();
+const RAD = Math.PI / 180;
+function capOf(feature: GeoFeature): Cap {
+  const known = caps.get(feature);
+  if (known !== undefined) return known;
+  const pts: [number, number, number][] = [];
+  const walk = (a: unknown): void => {
+    if (!Array.isArray(a)) return;
+    if (typeof a[0] === "number") {
+      const l = (a[0] as number) * RAD;
+      const p = (a[1] as number) * RAD;
+      pts.push([Math.cos(p) * Math.cos(l), Math.cos(p) * Math.sin(l), Math.sin(p)]);
+    } else a.forEach(walk);
+  };
+  walk((feature.geometry as { coordinates?: unknown }).coordinates);
+  let x = 0, y = 0, z = 0;
+  for (const v of pts) { x += v[0]; y += v[1]; z += v[2]; }
+  const n = Math.hypot(x, y, z);
+  let cap: Cap = null;
+  if (pts.length && n > 1e-9) {
+    x /= n; y /= n; z /= n;
+    let r = 0;
+    for (const v of pts) r = Math.max(r, Math.acos(Math.min(1, v[0] * x + v[1] * y + v[2] * z)));
+    cap = r < 80 * RAD ? { x, y, z, r } : null;
+  }
+  caps.set(feature, cap);
+  return cap;
+}
+function isBehind(feature: GeoFeature, rotate: [number, number]): boolean {
+  const cap = capOf(feature);
+  if (!cap) return false;
+  // The view's centre is the point the rotation brings to the middle.
+  const l = -rotate[0] * RAD;
+  const p = -rotate[1] * RAD;
+  const dot = Math.cos(p) * Math.cos(l) * cap.x + Math.cos(p) * Math.sin(l) * cap.y + Math.sin(p) * cap.z;
+  return Math.acos(Math.max(-1, Math.min(1, dot))) - cap.r > 91 * RAD;
+}
+
 function GlobeWireframe({
   width,
   height,
@@ -436,12 +482,26 @@ function GlobeWireframe({
     setIsDragging(false);
   };
 
+  // [site edit] The globe's lines are built once and then only re-pointed as
+  // it turns: each frame sets the new `d` of the paths already there
+  // (published: every frame removed every path and appended them all again,
+  // each with its style and two listeners). Same paths, same attributes,
+  // same pixels; anything but the rotation or the morph changing still
+  // rebuilds them as published.
+  const built = useRef<{
+    key: string;
+    data: GeoFeature[];
+    graticule: SVGPathElement | null;
+    countries: SVGPathElement[];
+    drawn: string[];
+    sphere: SVGPathElement | null;
+  } | null>(null);
+
   useEffect(() => {
     if (!svgRef.current || worldData.length === 0 || !isVisible) return;
     if (useResponsive && dimensions.width === 0) return;
 
     const svg = d3.select(svgRef.current);
-    svg.selectAll("*").remove();
 
     let finalCountryFill = "none";
     let finalStrokeWidth = strokeWidth;
@@ -471,16 +531,6 @@ function GlobeWireframe({
       renderGraticule = false;
       finalGraticuleOpacity = 0;
       finalSphereOutlineWidth = 1.5;
-    }
-
-    if (defaultBackgroundColor !== "transparent") {
-      const radius = (Math.min(finalWidth, finalHeight) / 2) * scale * 0.9;
-      svg
-        .append("circle")
-        .attr("cx", finalWidth / 2)
-        .attr("cy", finalHeight / 2)
-        .attr("r", radius)
-        .attr("fill", defaultBackgroundColor);
     }
 
     let projection: d3.GeoProjection | CustomProjection;
@@ -516,82 +566,162 @@ function GlobeWireframe({
       path.projection(projection);
     }
 
+    const countryPath = (d: GeoFeature) => {
+      if (variant !== "wireframe" && isBehind(d, rotation)) return "";
+      try {
+        const pathString = path(d as unknown as GeoPermissibleObjects);
+        if (!pathString) return "";
+        if (
+          typeof pathString === "string" &&
+          (pathString.includes("NaN") || pathString.includes("Infinity"))
+        ) {
+          return "";
+        }
+        return pathString;
+      } catch (error) {
+        return "";
+      }
+    };
+    const shown = (pathData: string | null) =>
+      pathData && pathData.length > 0 && !pathData.includes("NaN")
+        ? "visible"
+        : "hidden";
+
+    const key = JSON.stringify([
+      finalWidth,
+      finalHeight,
+      defaultStrokeColor,
+      finalStrokeWidth,
+      defaultGraticuleColor,
+      renderGraticule,
+      finalGraticuleOpacity,
+      defaultSphereOutlineColor,
+      finalSphereOutlineWidth,
+      finalCountryFill,
+      finalOpacity,
+      countryHoverColor,
+      variant,
+      scale,
+      defaultBackgroundColor,
+    ]);
+    const was = built.current;
+    if (
+      was &&
+      was.key === key &&
+      was.data === worldData &&
+      was.countries[0]?.parentNode === svgRef.current
+    ) {
+      // Turned: re-point the lines already drawn.
+      if (was.graticule) {
+        const graticulePath = path(d3.geoGraticule()());
+        if (graticulePath) was.graticule.setAttribute("d", graticulePath);
+      }
+      for (let i = 0; i < was.countries.length; i++) {
+        const d = countryPath(worldData[i]);
+        if (d === was.drawn[i]) continue;
+        was.drawn[i] = d;
+        const node = was.countries[i];
+        node.setAttribute("d", d);
+        const visibility = shown(d);
+        if (node.style.visibility !== visibility)
+          node.style.visibility = visibility;
+      }
+      if (was.sphere) {
+        const sphereOutline = path({ type: "Sphere" });
+        if (sphereOutline) was.sphere.setAttribute("d", sphereOutline);
+      }
+      return;
+    }
+
+    svg.selectAll("*").remove();
+    built.current = null;
+
+    if (defaultBackgroundColor !== "transparent") {
+      const radius = (Math.min(finalWidth, finalHeight) / 2) * scale * 0.9;
+      svg
+        .append("circle")
+        .attr("cx", finalWidth / 2)
+        .attr("cy", finalHeight / 2)
+        .attr("r", radius)
+        .attr("fill", defaultBackgroundColor);
+    }
+
+    let graticuleNode: SVGPathElement | null = null;
     if (renderGraticule && finalGraticuleOpacity > 0) {
       try {
         const graticule = d3.geoGraticule();
         const graticulePath = path(graticule());
         if (graticulePath) {
-          svg
+          graticuleNode = svg
             .append("path")
             .datum(graticule())
             .attr("d", graticulePath)
             .attr("fill", "none")
             .attr("stroke", defaultGraticuleColor)
             .attr("stroke-width", 1)
-            .attr("opacity", finalGraticuleOpacity);
+            .attr("opacity", finalGraticuleOpacity)
+            .node();
         }
       } catch (error) {
         console.error("Error creating graticule:", error);
       }
     }
 
-    svg
+    const countries = svg
       .selectAll(".country")
       .data(worldData)
       .enter()
       .append("path")
       .attr("class", "country")
-      .attr("d", (d: GeoFeature) => {
-        try {
-          const pathString = path(d as unknown as GeoPermissibleObjects);
-          if (!pathString) return "";
-          if (
-            typeof pathString === "string" &&
-            (pathString.includes("NaN") || pathString.includes("Infinity"))
-          ) {
-            return "";
-          }
-          return pathString;
-        } catch (error) {
-          return "";
-        }
-      })
+      .attr("d", countryPath)
       .attr("fill", finalCountryFill)
       .attr("stroke", defaultStrokeColor)
       .attr("stroke-width", finalStrokeWidth)
       .attr("opacity", finalOpacity)
       .style("visibility", function (this: SVGPathElement) {
-        const pathData = d3.select(this).attr("d");
-        return pathData && pathData.length > 0 && !pathData.includes("NaN")
-          ? "visible"
-          : "hidden";
-      })
-      .on("mouseenter", function (this: SVGPathElement) {
-        if (countryHoverColor && variant === "solid") {
-          d3.select(this).attr("fill", countryHoverColor);
-        }
-      })
-      .on("mouseleave", function (this: SVGPathElement) {
-        if (variant === "solid") {
-          d3.select(this).attr("fill", finalCountryFill);
-        }
+        return shown(d3.select(this).attr("d"));
       });
+    // Its hover only ever acts on the solid globe, so only that one listens.
+    if (variant === "solid")
+      countries
+        .on("mouseenter", function (this: SVGPathElement) {
+          if (countryHoverColor && variant === "solid") {
+            d3.select(this).attr("fill", countryHoverColor);
+          }
+        })
+        .on("mouseleave", function (this: SVGPathElement) {
+          if (variant === "solid") {
+            d3.select(this).attr("fill", finalCountryFill);
+          }
+        });
 
+    let sphereNode: SVGPathElement | null = null;
     try {
       const sphereOutline = path({ type: "Sphere" });
       if (sphereOutline) {
-        svg
+        sphereNode = svg
           .append("path")
           .datum({ type: "Sphere" })
           .attr("d", sphereOutline)
           .attr("fill", "none")
           .attr("stroke", defaultSphereOutlineColor)
           .attr("stroke-width", finalSphereOutlineWidth)
-          .attr("opacity", variant === "wireframe" ? 1.0 : 0.8);
+          .attr("opacity", variant === "wireframe" ? 1.0 : 0.8)
+          .node();
       }
     } catch (error) {
       console.error("Error creating sphere outline:", error);
     }
+
+    const nodes = countries.nodes();
+    built.current = {
+      key,
+      data: worldData,
+      graticule: graticuleNode,
+      countries: nodes,
+      drawn: nodes.map((node) => node.getAttribute("d") ?? ""),
+      sphere: sphereNode,
+    };
   }, [
     worldData,
     progress,
