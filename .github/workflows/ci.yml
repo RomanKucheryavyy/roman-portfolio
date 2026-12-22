@@ -29,8 +29,11 @@ jobs:
     # The whole job: install, build and the e2e suite. The suite took about
     # 20 minutes until the title cards played their full opening again
     # (#14: each card's load, unveil and landing is waited for), which took
-    # it past 30, where the job was cut off ten tests from the end.
-    timeout-minutes: 45
+    # it past 30, where the job was cut off ten tests from the end. With the
+    # speed work's specs the suite is about 32 minutes, and on ubuntu-24.04
+    # the browser's install (with its system packages) took 8, so 45 left
+    # no margin.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
