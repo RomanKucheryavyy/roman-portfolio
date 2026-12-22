@@ -374,7 +374,9 @@ report-only; `next.config.ts` says what each source is for).
 
 CI (`.github/workflows/ci.yml`) runs typecheck, lint, check:protected,
 build, budget and test:e2e on every PR and branch push. It never deploys and
-uses no secrets.
+uses no secrets. It runs on `ubuntu-24.04`, not `ubuntu-latest`: that became
+Ubuntu 26.04 in late November 2026, where Playwright 1.56.1 can't install its
+browser, so a Playwright bump that supports 26.04 can move it on.
 
 Budgets (`scripts/budget.json`) are each route as measured plus 2%. A change
 that goes over says so in its PR instead of raising its own line; budgets
