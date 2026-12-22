@@ -313,10 +313,24 @@ export default function ProductStageCard({ product, index }: { product: Product;
   useEffect(() => {
     if (loading && started.current === null) started.current = performance.now()
   }, [loading])
+  // Its clock stops while the card is off screen (and paused), as the
+  // component's own does, so a card scrolled away mid-fill plays on from
+  // where it stood when it comes back.
+  const awaySince = useRef<number | null>(null)
+  const awayFor = useRef(0)
+  useEffect(() => {
+    if (started.current === null) return
+    if (!onScreen && awaySince.current === null) awaySince.current = performance.now()
+    else if (onScreen && awaySince.current !== null) {
+      awayFor.current += performance.now() - awaySince.current
+      awaySince.current = null
+    }
+  }, [onScreen, loading])
   const progress = useCallback(() => {
     const start = started.current
     if (start === null) return 0
-    const step = Math.floor((performance.now() - start) / FILL_STEP_MS) * FILL_STEP_MS
+    const now = awaySince.current ?? performance.now()
+    const step = Math.floor((now - start - awayFor.current) / FILL_STEP_MS) * FILL_STEP_MS
     return Math.round(omSimulated(step / FILL_MS) * 100)
   }, [])
   const figure = titleCardFigure(product, index, phone, stage)
