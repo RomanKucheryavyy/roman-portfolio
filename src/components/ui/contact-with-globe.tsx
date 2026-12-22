@@ -57,6 +57,8 @@ interface GlobeWireframeProps {
   variant?: "wireframe" | "wireframesolid" | "solid";
   scale?: number;
   backgroundColor?: string;
+  /** [site edit] thrifty: the turning globe re-points the lines it has drawn, skips the countries wholly behind it, and only a solid globe listens for hover (published, absent or false: every frame rebuilds every line). */
+  thrifty?: boolean;
 }
 
 interface GeoFeature {
@@ -146,7 +148,7 @@ function interpolateProjection(
   return projection;
 }
 
-// [site edit] A country wholly on the far side of the globe draws nothing
+// [site edit] thrifty: a country wholly on the far side of the globe draws nothing
 // (d3 clips it away to an empty path), so the turning globe skips its
 // projection: each country's outline lies within a small cap of the sphere
 // (its points' mean direction and their widest angle from it, every cap
@@ -217,6 +219,7 @@ function GlobeWireframe({
   variant = "wireframe",
   scale = 1,
   backgroundColor,
+  thrifty = false, // [site edit]
 }: GlobeWireframeProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -482,7 +485,7 @@ function GlobeWireframe({
     setIsDragging(false);
   };
 
-  // [site edit] The globe's lines are built once and then only re-pointed as
+  // [site edit] thrifty: the globe's lines are built once and then only re-pointed as
   // it turns: each frame sets the new `d` of the paths already there
   // (published: every frame removed every path and appended them all again,
   // each with its style and two listeners). Same paths, same attributes,
@@ -567,7 +570,8 @@ function GlobeWireframe({
     }
 
     const countryPath = (d: GeoFeature) => {
-      if (variant !== "wireframe" && isBehind(d, rotation)) return "";
+      // [site edit] thrifty
+      if (thrifty && variant !== "wireframe" && isBehind(d, rotation)) return "";
       try {
         const pathString = path(d as unknown as GeoPermissibleObjects);
         if (!pathString) return "";
@@ -606,6 +610,7 @@ function GlobeWireframe({
     ]);
     const was = built.current;
     if (
+      thrifty && // [site edit]
       was &&
       was.key === key &&
       was.data === worldData &&
@@ -681,8 +686,8 @@ function GlobeWireframe({
       .style("visibility", function (this: SVGPathElement) {
         return shown(d3.select(this).attr("d"));
       });
-    // Its hover only ever acts on the solid globe, so only that one listens.
-    if (variant === "solid")
+    // [site edit] thrifty: its hover only ever acts on the solid globe, so only that one listens.
+    if (!thrifty || variant === "solid")
       countries
         .on("mouseenter", function (this: SVGPathElement) {
           if (countryHoverColor && variant === "solid") {
@@ -743,6 +748,7 @@ function GlobeWireframe({
     defaultBackgroundColor,
     useResponsive,
     dimensions.width,
+    thrifty, // [site edit]
   ]);
 
   return (
@@ -837,6 +843,8 @@ interface ContactWithGlobeProps {
   onSubmit?: (values: Record<ContactField, string>) => void;
   /** [lab edit] Rendered in place of the built-in form card, with the same entrance (published: the form). */
   form?: React.ReactNode;
+  /** [site edit] The globe's thrifty (GlobeWireframe): the same globe, without rebuilding its lines every frame. */
+  thrifty?: boolean;
 }
 
 export default function ContactWithGlobe({
@@ -851,6 +859,7 @@ export default function ContactWithGlobe({
   submitLabel = "Submit",
   onSubmit,
   form,
+  thrifty, // [site edit]
 }: ContactWithGlobeProps) {
   const uid = React.useId();
   const reduceMotion = useReducedMotion(); // [lab edit] the globe holds still under reduced motion
@@ -958,6 +967,7 @@ export default function ContactWithGlobe({
                 autoRotateSpeed={0.45}
                 strokeWidth={0.6}
                 graticuleOpacity={0.12}
+                thrifty={thrifty} // [site edit]
               />
               <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-t from-zinc-50 dark:from-zinc-950 to-transparent" />
             </div>

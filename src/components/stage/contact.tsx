@@ -124,6 +124,8 @@ export default function Contact() {
           { icon: NoIcon, label: 'linkedin.com/in/romakuch', href: PERSON.links.linkedin },
           { icon: NoIcon, label: 'github.com/RomanKucheryavyy', href: PERSON.links.github },
         ]}
+        // The same globe, turning the same, without rebuilding its lines every frame.
+        thrifty
       />
     </div>
   )
