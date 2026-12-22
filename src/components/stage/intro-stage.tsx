@@ -398,6 +398,8 @@ export default function IntroStage({ cast, onDone }: { cast: Promise<void>; onDo
         backdrop={CAST.david.src}
         backdropSize={CAST.david}
         lightScale={LIGHT_SCALE}
+        // None of the work nobody sees (the component's thrifty: its frame loop sleeps once still, its light is drawn only once it shows, one stylesheet for every stage).
+        thrifty
         duotone
         tone="noir"
         palette={IMPERIAL}

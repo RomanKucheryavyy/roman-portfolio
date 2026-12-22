@@ -311,6 +311,8 @@ export default function HeroPaintingStage({ paused = false }: { paused?: boolean
           duotone
           paused={paused}
           lightScale={LIGHT_SCALE}
+          // None of the work nobody sees (the component's thrifty: its frame loop sleeps once still, its light is drawn only once it shows, one stylesheet for every stage).
+          thrifty
           tone="noir"
           palette={IMPERIAL}
           fontHref={null}

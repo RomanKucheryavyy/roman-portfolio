@@ -341,6 +341,8 @@ export default function ProductStageCard({ product, index }: { product: Product;
         // under reduced motion the component draws its light once.
         paused={!still && !onScreen}
         lightScale={LIGHT_SCALE}
+        // None of the work nobody sees (the component's thrifty: its frame loop sleeps once still, its light is drawn only once it shows, one stylesheet for every stage).
+        thrifty
         tone="noir"
         palette={IMPERIAL}
         fontHref={null}
