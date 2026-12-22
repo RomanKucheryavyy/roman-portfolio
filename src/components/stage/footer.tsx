@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import FooterSection5 from '@/components/ui/footer-section-5'
 import { PERSON } from '@/lib/content'
 import { cn } from '@/lib/utils'
@@ -63,40 +64,110 @@ const FOOTER_LOOK = cn(
   "[&_li_a[href^=http]]:after:ml-1 [&_li_a[href^=http]]:after:inline-block [&_li_a[href^=http]]:after:text-gold [&_li_a[href^=http]]:after:content-['↗'_/_'']",
 )
 
+/**
+ * Below lg the glass is hidden (above), so it is not drawn at all there: no
+ * WebGL context and no shader compiled for a box nobody sees. It comes
+ * (and goes) with the width. From lg it comes as the footer comes within a
+ * screen of the reader, or sooner: in the first idle moment after the
+ * reader's first input (a key, a click, a wheel or a touch), so for anyone
+ * who has scrolled or clicked it is there before they reach the footer,
+ * even with a jump to the end. Never before that input: a shader compiled
+ * then made Chrome take the hero's painting, repainted, for the page's
+ * largest paint in the name's place (measured: Hercules at 7 s), and the
+ * first input settles that measure for good. It is drawn once (it does not
+ * move).
+ */
+const INPUTS = ['keydown', 'pointerdown', 'wheel', 'touchstart'] as const
+const WIDE = '(min-width: 64rem)'
+const wide = {
+  subscribe(change: () => void) {
+    const query = matchMedia(WIDE)
+    query.addEventListener('change', change)
+    return () => query.removeEventListener('change', change)
+  },
+  read: () => matchMedia(WIDE).matches,
+  // Never rendered on the server (stage.tsx loads it with ssr: false).
+  server: () => true,
+}
+
 export default function Footer() {
+  const glass = useSyncExternalStore(wide.subscribe, wide.read, wide.server)
+  const box = useRef<HTMLDivElement>(null)
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    const el = box.current
+    if (!el || !glass || ready) return
+    const go = () => setReady(true)
+    const io = new IntersectionObserver((entries) => entries[entries.length - 1].isIntersecting && go(), { rootMargin: '100% 0px 100% 0px' })
+    io.observe(el)
+    let cancel: (() => void) | null = null
+    const acted = () => {
+      if (cancel) return
+      for (const type of INPUTS) removeEventListener(type, acted, true)
+      // Safari has no requestIdleCallback: a moment later stands in.
+      if (typeof window.requestIdleCallback === 'function') {
+        const id = window.requestIdleCallback(go, { timeout: 1000 })
+        cancel = () => window.cancelIdleCallback(id)
+      } else {
+        const id = window.setTimeout(go, 50)
+        cancel = () => window.clearTimeout(id)
+      }
+    }
+    for (const type of INPUTS) addEventListener(type, acted, { capture: true, passive: true })
+    // An input before the footer mounted counts too (where the browser keeps it).
+    let first: PerformanceObserver | null = null
+    try {
+      first = new PerformanceObserver((list) => {
+        if (!list.getEntries().length) return
+        first?.disconnect()
+        acted()
+      })
+      first.observe({ type: 'first-input', buffered: true })
+    } catch {}
+    return () => {
+      first?.disconnect()
+      io.disconnect()
+      for (const type of INPUTS) removeEventListener(type, acted, true)
+      cancel?.()
+    }
+  }, [glass, ready])
   return (
-    <FooterSection5
-      wordmarkAs="p"
-      brand={PERSON.first}
-      logo={
-        // The intro's monogram, as the panel's mark (his name is in the closing line).
-        <span aria-hidden="true" className="mb-5 font-roman text-lg font-medium tracking-[0.08em] text-gold">
-          R<span className="text-glow">·</span>K
-        </span>
-      }
-      socials={null}
-      tagline={PERSON.manifesto}
-      copyright={
-        <span className="font-roman text-[13px] font-medium tracking-[0.12em] text-(--stage-text) md:text-sm">
-          © {new Date().getFullYear()} {PERSON.name}
-        </span>
-      }
-      panelColor="var(--background)"
-      // Its content column moves onto the page's gutter (16px, 48px from md).
-      className={FOOTER_LOOK}
-      // No wordmark, nor its block (above).
-      wordmarkClassName="hidden"
-      columns={[
-        { title: 'On this page', links: SECTIONS.map((s) => ({ name: s.label, href: `#${s.id}` })) },
-        {
-          title: 'Elsewhere',
-          links: [
-            { name: 'LinkedIn', href: PERSON.links.linkedin },
-            { name: 'GitHub', href: PERSON.links.github },
-            { name: 'Email', href: EMAIL_HREF },
-          ],
-        },
-      ]}
-    />
+    // A plain block (the footer's own box), watched for when it comes near.
+    <div ref={box}>
+      <FooterSection5
+        glass={glass && ready}
+        wordmarkAs="p"
+        brand={PERSON.first}
+        logo={
+          // The intro's monogram, as the panel's mark (his name is in the closing line).
+          <span aria-hidden="true" className="mb-5 font-roman text-lg font-medium tracking-[0.08em] text-gold">
+            R<span className="text-glow">·</span>K
+          </span>
+        }
+        socials={null}
+        tagline={PERSON.manifesto}
+        copyright={
+          <span className="font-roman text-[13px] font-medium tracking-[0.12em] text-(--stage-text) md:text-sm">
+            © {new Date().getFullYear()} {PERSON.name}
+          </span>
+        }
+        panelColor="var(--background)"
+        // Its content column moves onto the page's gutter (16px, 48px from md).
+        className={FOOTER_LOOK}
+        // No wordmark, nor its block (above).
+        wordmarkClassName="hidden"
+        columns={[
+          { title: 'On this page', links: SECTIONS.map((s) => ({ name: s.label, href: `#${s.id}` })) },
+          {
+            title: 'Elsewhere',
+            links: [
+              { name: 'LinkedIn', href: PERSON.links.linkedin },
+              { name: 'GitHub', href: PERSON.links.github },
+              { name: 'Email', href: EMAIL_HREF },
+            ],
+          },
+        ]}
+      />
+    </div>
   )
 }

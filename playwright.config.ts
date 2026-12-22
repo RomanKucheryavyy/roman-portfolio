@@ -22,6 +22,13 @@ const FORMS_PORT = Number(process.env.E2E_FORMS_PORT ?? PORT + 1)
 const baseURL = `http://localhost:${PORT}`
 
 /**
+ * E2E_CHROMIUM: a Chromium binary to run instead of the one Playwright pins
+ * (for a machine that has another build installed and not chromium-1194).
+ * Unset, Playwright launches its own.
+ */
+const executablePath = process.env.E2E_CHROMIUM || undefined
+
+/**
  * Every test starts as a browser that saw the Roman intro a moment ago
  * (localStorage `rk:intro`, src/components/stage/intro-gate.ts), so the home
  * page opens straight on the Stage, as it did before the intro. A spec about
@@ -51,6 +58,7 @@ export default defineConfig({
     storageState: SEEN_INTRO,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
+    launchOptions: { executablePath },
   },
   webServer: [
     {
@@ -99,7 +107,7 @@ export default defineConfig({
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1440, height: 900 },
-        launchOptions: { args: ['--disable-webgl', '--disable-webgl2', '--disable-3d-apis'] },
+        launchOptions: { executablePath, args: ['--disable-webgl', '--disable-webgl2', '--disable-3d-apis'] },
       },
     },
   ],

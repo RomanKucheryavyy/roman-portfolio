@@ -13,12 +13,17 @@ import { IMPERIAL } from './imperial'
  *
  * Purely visual: the row below carries the real heading, words and link, so
  * the card is aria-hidden and holds nothing that takes focus
- * (product-stage-card.tsx). It mounts ahead, three quarters of a screen
- * before it arrives, so it scrolls in already composed and never as an
- * empty box, and holds its entrance until it has arrived
- * (product-stage-card.tsx); it unmounts once the card has left the screen
- * entirely, so only the cards near the screen run their animation loops,
- * and each plays again on return (as the previews rewind).
+ * (product-stage-card.tsx). It mounts ahead, a screen and a half before it
+ * arrives from below and three quarters of one from above, so the component
+ * has drawn its word in outline, letter by letter, with its number and its
+ * eyebrow, by the time it scrolls in, never an empty box, and it holds its
+ * load until it has arrived and its word is drawn (product-stage-card.tsx);
+ * it unmounts once the card is a little further off the screen than that
+ * (FAR: a screen above, two below), so a scroll back and forth at the edge
+ * never takes it down and puts it up again, and each plays again on a
+ * return from further away (as the previews rewind). While it is mounted
+ * and off screen it holds still (product-stage-card.tsx), so only the
+ * cards on screen run their animation loops.
  *
  * The card's box is this element, the same before, during and after the
  * stage: a block of its own height (TITLE_CARD_BOX) on the stage's ground,
@@ -32,6 +37,10 @@ export const TITLE_CARD_BOX = 'h-[30rem] md:h-[clamp(520px,80svh,820px)]'
 
 const ProductStageCard = dynamic(() => import('./product-stage-card'), { ssr: false })
 
+/** Mounted from NEAR (three quarters of a screen above, a screen and a half below), unmounted only beyond FAR. */
+const NEAR = '75% 0px 150% 0px'
+const FAR = '100% 0px 200% 0px'
+
 export function ProductStage({ product, index }: { product: Product; index: number }) {
   const ref = useRef<HTMLDivElement>(null)
   const [live, setLive] = useState(false)
@@ -39,16 +48,17 @@ export function ProductStage({ product, index }: { product: Product; index: numb
   useEffect(() => {
     const el = ref.current
     if (!el) return
+    // One watch at a time: for NEAR while the card is down, for FAR while it is up.
     const watch = new IntersectionObserver(
       (entries) => {
         // The last entry is the card's current state.
-        setLive(entries[entries.length - 1].isIntersecting)
+        if (entries[entries.length - 1].isIntersecting !== live) setLive(!live)
       },
-      { rootMargin: '0px 0px 75% 0px' },
+      { rootMargin: live ? FAR : NEAR },
     )
     watch.observe(el)
     return () => watch.disconnect()
-  }, [])
+  }, [live])
 
   return (
     <div

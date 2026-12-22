@@ -23,6 +23,8 @@
  * every entrance still waiting below the screen is finished first (here,
  * for all of the page's entrances, which all hold their parts the same way).
  */
+import { hold, type Held } from './held'
+
 const EASE = 'cubic-bezier(0.16, 1, 0.3, 1)'
 
 /** Each part's first frame; the last is where the markup stands (letter-spacing implicit). */
@@ -48,7 +50,7 @@ const FRAMES: Record<string, Keyframe[]> = {
 /** Whether the intro is still up or lifting: what arrives now arrived by its nav, not from below. */
 export const landedByIntro = () => document.documentElement.hasAttribute('data-intro')
 
-/** Printed: every entrance still held at its first frame is finished, so nothing prints blank (looping motion is left be). */
+/** Printed: every entrance still running is finished, so nothing prints half drawn (looping motion is left be; held.ts lets go of those still waiting). */
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeprint', () => {
     for (const a of document.getAnimations()) if (a.effect?.getComputedTiming().endTime !== Infinity) a.finish()
@@ -65,11 +67,11 @@ export function arm(box: HTMLElement): () => void {
   const anims = Array.from(box.querySelectorAll<HTMLElement>('[data-reveal]'), (el, i) => {
     const frames = FRAMES[el.dataset.reveal ?? '']
     if (!frames) return null
-    const a = el.animate(frames, { duration: 900, delay: i * 110, easing: EASE, fill: 'both' })
-    a.pause()
+    // Held at its first frame without an animation until it plays (held.ts).
+    const a = hold(el, frames, { duration: 900, delay: i * 110, easing: EASE, fill: 'both' })
     a.finished.then(() => a.cancel(), () => {})
     return a
-  }).filter((a): a is Animation => a !== null)
+  }).filter((a): a is Held => a !== null)
 
   // The root reaches far above the screen, so a jump straight past the
   // header (a nav link, the End key) still reports it: passed unseen, it is

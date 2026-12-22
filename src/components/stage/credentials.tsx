@@ -5,11 +5,15 @@ import { CERTIFICATIONS } from '@/lib/content'
 import { cn } from '@/lib/utils'
 import { RankHonour } from './rank-honour'
 import { Container, SectionHeader } from './section-header'
+import { Soon } from './soon'
 
 // The frieze of the eight certifications, with its glue (frieze.tsx), loads
 // after the page, in the browser only (the marquee reads reduced motion on
-// its first render).
-const Frieze = dynamic(() => import('./frieze'), { ssr: false })
+// its first render), mounting in its own time (soon.tsx). Its place is the
+// reserve below; the block soon.tsx watches has no height of its own.
+const loadFrieze = () => import('./frieze')
+const Frieze = dynamic(loadFrieze, { ssr: false })
+const friezePlace = (ref: (el: HTMLDivElement | null) => void) => <div ref={ref} aria-hidden="true" />
 
 /**
  * RESERVE holds the frieze's rendered height while it loads, so nothing
@@ -53,12 +57,15 @@ export function Credentials() {
         />
         <RankHonour className="mt-14 md:mt-16 xl:mt-0" />
       </Container>
-      {/* Always mounted, off screen too: the frieze is the only place the
-          eight certifications are written out, so screen readers,
-          find-in-page and the Tab order all need them there. Moving, its
-          frame loop costs one transform write a frame. */}
+      {/* Mounted soon after the page settles (or as it comes near, or on
+          the first Tab), and then kept, off screen too: the frieze is the
+          only place the eight certifications are written out, so screen
+          readers, find-in-page and the Tab order all need them there.
+          Moving, its frame loop costs one transform write a frame. */}
       <div className={cn('mt-10 md:mt-14', RESERVE)}>
-        <Frieze />
+        <Soon load={loadFrieze} hold={friezePlace}>
+          <Frieze />
+        </Soon>
       </div>
     </section>
   )

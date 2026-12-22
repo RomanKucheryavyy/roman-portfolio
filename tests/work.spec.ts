@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { PROJECTS } from '@/lib/content'
+import { PERSON, PROJECTS } from '@/lib/content'
+import { plateOf, portraitOf } from '@/components/stage/files'
 import { toRoman } from '@/lib/roman'
 import { project, sleep } from './helpers'
 
@@ -204,8 +205,14 @@ test.describe('Act I on a phone', () => {
     expect(onScreen.length).toBeGreaterThan(0)
     const animated = await animatedFolios(page)
     for (const title of onScreen) expect(animated, `${title} was on screen`).not.toContain(title)
-    // The ones below were held, to rise.
-    expect(animated.length).toBeGreaterThan(0)
+    // The ones below were held, to rise (held at their first frame by their own style until they play: held.ts).
+    const held = await page.evaluate(() =>
+      [...document.querySelectorAll('#work [data-slot="card"]')]
+        .filter((c) => c.parentElement!.hasAttribute('data-held') || c.parentElement!.hasAttribute('data-animated'))
+        .map((c) => c.querySelector('h3')!.textContent),
+    )
+    for (const title of onScreen) expect(held, `${title} was on screen`).not.toContain(title)
+    expect(held.length).toBeGreaterThan(0)
   })
 
   test('stacking, the folios arrive by the stack alone: none fades or rises', async ({ page }) => {
@@ -368,5 +375,35 @@ test.describe('Act I, every size', () => {
     }
     await sleep(500)
     expect(await page.evaluate(() => (window as unknown as { __shifts: string[] }).__shifts)).toEqual([])
+  })
+})
+
+test.describe('the lighter files the page draws', () => {
+  test.skip(() => project() !== 'desktop', 'Files, read once.')
+
+  test("each plate is its record's screenshot as WebP, at its size; About's portrait the 512-wide copy", async ({ page }) => {
+    await page.goto('/')
+    const read = (src: string) =>
+      page.evaluate(
+        (src) =>
+          new Promise<{ w: number; h: number }>((resolve) => {
+            const img = new Image()
+            img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight })
+            img.onerror = () => resolve({ w: 0, h: 0 })
+            img.src = src
+          }),
+        src,
+      )
+    for (const p of PROJECTS) {
+      const plate = plateOf(p.image)
+      expect(plate, p.id).toMatch(/\.webp$/)
+      expect(await read(plate), plate).toEqual(await read(p.image))
+    }
+    // The page draws them, not the PNGs.
+    await expect(page.locator('#work img').first()).toHaveAttribute('src', plateOf(PROJECTS[0].image))
+    const portrait = await read(portraitOf(PERSON.photo))
+    expect(portrait.w, portraitOf(PERSON.photo)).toBe(512)
+    const full = await read(PERSON.photo)
+    expect(Math.abs(portrait.h - (512 * full.h) / full.w), 'the same picture, smaller').toBeLessThanOrEqual(1)
   })
 })

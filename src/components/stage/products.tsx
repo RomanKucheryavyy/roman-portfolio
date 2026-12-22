@@ -8,6 +8,7 @@ import { stageLink } from './look'
 import { CAPTION_ROW, flowBox, isChain, LIVE_BOX } from './preview-box'
 import { ProductStage } from './product-stage'
 import { Container, SectionHeader } from './section-header'
+import { Soon } from './soon'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const domain = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/$/, '')
@@ -22,10 +23,10 @@ const STACK = `${INTERPUNCT_LIST} font-sans text-xs font-medium uppercase leadin
 /**
  * The previews (the browser and phone frames, the screenshots that scroll in
  * them, the private products' inscriptions) load after the page, like the
- * other heavy pieces below the first screen (stage.tsx, "lazy parts"):
- * fetched as soon as the page hydrates, and until then a block of exactly
- * their size holds their place (preview-box.ts), so nothing moves when they
- * land. Visitors without scripts get the page's <noscript> summary.
+ * other heavy pieces below the first screen (stage.tsx, "lazy parts"),
+ * each mounting in its own time (soon.tsx), and until then a block of
+ * exactly their size holds their place (preview-box.ts), so nothing moves
+ * when they land. Visitors without scripts get the page's <noscript> summary.
  */
 const holder = (box: string, caption: boolean) =>
   function Holding() {
@@ -36,19 +37,32 @@ const holder = (box: string, caption: boolean) =>
       </div>
     )
   }
+/** The same block, as the place soon.tsx watches. */
+const place = (box: string, caption: boolean) =>
+  function Place(ref: (el: HTMLDivElement | null) => void) {
+    return (
+      <div ref={ref} aria-hidden="true">
+        <div className={box} />
+        {caption ? <div className={CAPTION_ROW} /> : null}
+      </div>
+    )
+  }
+const loadPreviews = () => import('./product-previews')
 
-const LivePreview = dynamic(() => import('./product-previews').then((m) => m.LivePreview), {
+const LivePreview = dynamic(() => loadPreviews().then((m) => m.LivePreview), {
   ssr: false,
   loading: holder(LIVE_BOX, true),
 })
 // One loader per private product, each holding its own inscription's place
 // (a chain has a Pause under it; the desk, which only moves as it arrives, has none).
 const parts = (flow: NonNullable<Product['flow']>) =>
-  dynamic(() => import('./product-previews').then((m) => m.ProductParts), {
+  dynamic(() => loadPreviews().then((m) => m.ProductParts), {
     ssr: false,
     loading: holder(flowBox(flow), isChain(flow)),
   })
 const PARTS = Object.fromEntries(PRODUCTS.flatMap((p) => (p.flow ? [[p.id, parts(p.flow)]] : [])))
+const livePlace = place(LIVE_BOX, true)
+const PLACES = Object.fromEntries(PRODUCTS.flatMap((p) => (p.flow ? [[p.id, place(flowBox(p.flow), isChain(p.flow))]] : [])))
 
 function ProductRow({ product, index }: { product: Product; index: number }) {
   // From lg the rows alternate: the preview on the right, then the left.
@@ -78,7 +92,15 @@ function ProductRow({ product, index }: { product: Product; index: number }) {
         </div>
 
         <div className={cn('lg:row-start-1 lg:self-center', flip ? 'lg:col-start-1' : 'lg:col-start-2')}>
-          {product.preview ? <LivePreview product={product} flip={flip} /> : Parts ? <Parts product={product} /> : null}
+          {product.preview ? (
+            <Soon load={loadPreviews} hold={livePlace}>
+              <LivePreview product={product} flip={flip} />
+            </Soon>
+          ) : Parts ? (
+            <Soon load={loadPreviews} hold={PLACES[product.id]}>
+              <Parts product={product} />
+            </Soon>
+          ) : null}
         </div>
 
         <div className={cn('flex flex-col items-start gap-6 lg:row-start-1 lg:self-center', text)}>

@@ -1,5 +1,6 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { RANK } from '@/lib/content'
+import { lightAtPeak } from './contrast'
 import { SECTION_IDS, collectConsole, collectCspReports, gotoHome, project, scrollThrough } from './helpers'
 
 /**
@@ -38,6 +39,27 @@ const REDIRECTS: [string, string][] = [
   ['/colophon', '/'],
 ]
 
+/** A short fingerprint of what the painting's light canvas holds (its pixels, as an image), and whether it holds anything. */
+const lightPrint = (page: Page) =>
+  page.locator('[data-hero-painting] canvas.om-light').evaluate((c: HTMLCanvasElement) => {
+    const url = c.toDataURL()
+    let h = 0
+    for (let i = 0; i < url.length; i++) h = (h * 31 + url.charCodeAt(i)) | 0
+    const blank = document.createElement('canvas')
+    blank.width = c.width
+    blank.height = c.height
+    return { hash: h, drawn: url !== blank.toDataURL() }
+  })
+
+/** What is animating in the hero right now: the painting's CSS animations by name, and the grain's flicker. */
+const heroMotion = (page: Page) =>
+  page.locator('#top').evaluate((hero) =>
+    hero
+      .getAnimations({ subtree: true })
+      .filter((a) => a.playState === 'running')
+      .map((a) => ((a.effect as KeyframeEffect | null)?.target as HTMLElement | null)?.hasAttribute('data-hero-grain') ? 'grain' : ((a as CSSAnimation).animationName ?? 'transition')),
+  )
+
 test.describe('routes', () => {
   for (const { path, type } of OK_ROUTES) {
     test(`${path} answers 200`, async ({ request }) => {
@@ -71,6 +93,15 @@ test.describe('routes', () => {
 })
 
 test.describe('the home page', () => {
+  // This describe's tests route the page's chunks (to hold one back, or to
+  // fail one) and can end while the lazy parts (soon.tsx) are still fetching
+  // theirs one after another: the handlers come off before the page closes,
+  // and any still in flight let go, so a fetch cut short by the close is not
+  // read as the test failing.
+  test.afterEach(async ({ page }) => {
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+  })
+
   test('scrolls end to end with no unexpected console output', async ({ page }) => {
     const log = collectConsole(page)
     await gotoHome(page)
@@ -97,22 +128,30 @@ test.describe('the home page', () => {
     }
   })
 
-  test('the hero is the Roman print: no curtain, no stage light, the name, his words and the two ways in', async ({ page }) => {
+  test("the hero is the Roman print: no curtain, the name, his words and the two ways in; the painting's light is its only canvas", async ({ page }) => {
     await gotoHome(page)
     const hero = page.locator('#top')
-    // The curtain is gone: nothing in the hero draws on a canvas, before the painting or after.
-    const canvases = () => hero.locator('canvas').evaluateAll((all) => all.filter((c) => c.getBoundingClientRect().width > 0 && getComputedStyle(c).display !== 'none').length)
-    expect(await canvases(), 'canvases drawn in the hero').toBe(0)
+    // The curtain is gone: whatever the hero draws on a canvas is the painting's light, a 2D canvas, and nothing else.
+    const canvases = () =>
+      hero.locator('canvas').evaluateAll((all) =>
+        all
+          .filter((c) => c.getBoundingClientRect().width > 0 && getComputedStyle(c).display !== 'none')
+          .map((c) => (c.matches('[data-hero-painting] canvas.om-light') && (c as HTMLCanvasElement).getContext('2d') ? 'light' : c.outerHTML.slice(0, 80))),
+      )
+    for (const c of await canvases()) expect(c, 'a canvas drawn in the hero').toBe('light')
     await expect(page.locator('#hero-title')).toHaveText(/^Roman\s+Kucheryavyy$/)
     await expect(page.locator('#top h1')).toHaveCount(1)
     await expect(hero.locator('[data-hero-copy] p')).toHaveText('Salesforce engineer by day. Full-stack builder by nature. Conductor by calling.')
     await expect(hero.getByRole('link', { name: 'See the work' })).toHaveAttribute('href', '#work')
     await expect(hero.getByRole('link', { name: 'Get in touch' })).toHaveAttribute('href', '#contact')
-    if (project() !== 'no-webgl') {
+    if (project() === 'no-webgl') {
+      expect(await canvases(), 'canvases drawn in the hero without WebGL').toEqual([])
+    } else {
       await expect(page.locator('[data-hero-painting] [data-shown="true"] .om-fig img')).toBeAttached({ timeout: 30_000 })
-      expect(await canvases(), 'canvases drawn in the hero once the painting is in').toBe(0)
-      // No light of any kind: the component's shafts and dust, its spotlight and its flash are all off.
-      for (const part of ['.om-light', '.om-spot', '.om-flash']) await expect(page.locator(`[data-hero-painting] ${part}`)).toBeHidden()
+      expect(await canvases(), 'canvases drawn in the hero once the painting is in').toEqual(['light'])
+      // The intro's light: the component's shafts and dust and its spotlight are up; its flash belongs to an unveil the hero never plays.
+      for (const part of ['.om-light', '.om-spot']) await expect(page.locator(`[data-hero-painting] ${part}`)).toBeVisible()
+      expect(await page.locator('[data-hero-painting] .om-root').getAttribute('data-phase')).toBe('landing')
     }
   })
 
@@ -156,28 +195,134 @@ test.describe('the home page', () => {
         }).length,
       )
       expect(focusable, 'elements in the painting that took focus').toBe(0)
-      // Still: once he has risen, nothing in it moves (no light, no dust, no bob, no grain).
-      await expect
-        .poll(() => painting.evaluate((box) => box.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length), {
-          message: 'animations running in the painting once it has landed',
-          timeout: 15_000,
-        })
-        .toBe(0)
-      await page.waitForTimeout(1000)
-      expect(await painting.evaluate((box) => box.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length)).toBe(0)
+      // Living, as the intro's landing: once he has risen, he breathes (the
+      // bob), the grain flickers, and the light canvas draws its shafts and
+      // moves its dust.
+      await expect.poll(() => heroMotion(page), { message: 'what moves in the hero once the painting has landed', timeout: 15_000 }).toEqual(expect.arrayContaining(['om-bob', 'grain']))
+      const first = await lightPrint(page)
+      expect(first.drawn, 'the light canvas has drawn').toBe(true)
+      // (Read until it differs: a busy machine painting the hero in software
+      // can go a few hundred milliseconds between frames.)
+      await expect.poll(async () => (await lightPrint(page)).hash, { message: 'the light canvas moves (its dust drifts)', timeout: 5000 }).not.toBe(first.hash)
     }
     const lcp = await page.evaluate(() => (window as unknown as { __lcp: string[] }).__lcp)
     expect(lcp.at(-1), `largest paints: ${lcp.join(', ')}`).toBe('name')
+    if (project() === 'no-webgl') return
+    // Only on screen: with the hero scrolled just off screen the painting
+    // holds still where it is (its light, its loops, its bob and the grain),
+    // and stays, so a return finds it as it was, not put up again.
+    await painting.locator('.om-root').evaluate((el) => ((el as HTMLElement & { __seen?: boolean }).__seen = true))
+    await page.evaluate(() => window.scrollTo(0, document.getElementById('top')!.offsetHeight + 200))
+    await expect(painting.locator('.om-root')).toHaveAttribute('data-paused', 'true')
+    await expect.poll(() => heroMotion(page), { message: 'what moves in the hero just off screen' }).toEqual([])
+    const held = await lightPrint(page)
+    await page.waitForTimeout(700)
+    expect((await lightPrint(page)).hash, 'the light just off screen holds still').toBe(held.hash)
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await expect(painting.locator('.om-root')).not.toHaveAttribute('data-paused', 'true')
+    expect(await painting.locator('.om-root').evaluate((el) => !!(el as HTMLElement & { __seen?: boolean }).__seen), 'the same painting, not mounted again').toBe(true)
+    await expect.poll(() => heroMotion(page), { message: 'what moves in the hero back on screen' }).toEqual(expect.arrayContaining(['om-bob', 'grain']))
+    await expect.poll(async () => (await lightPrint(page)).hash, { message: 'the light moves again', timeout: 5000 }).not.toBe(held.hash)
+    // Far from the screen (more than a screen away) it is gone, its light and its loops with it, and the grain is still.
+    await page.evaluate(() => window.scrollTo(0, document.getElementById('top')!.offsetHeight + window.innerHeight * 2.2))
+    await expect(painting.locator('*')).toHaveCount(0, { timeout: 10_000 })
+    expect(await heroMotion(page), 'what moves in the hero off screen').toEqual([])
+    // Back on screen, it comes back.
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await expect(painting.locator('[data-shown="true"] canvas.om-light')).toBeAttached({ timeout: 15_000 })
   })
 
-  test('the name keeps AA where it meets the statue: the print behind its letters, without their halo, at 3:1 or more', async ({ page }) => {
+  test("the hero painting's frame loop sleeps once it has settled, and an address bar coming and going never puts it up again", async ({ page }) => {
     test.skip(project() === 'no-webgl', 'no painting without WebGL')
+    // Every frame loop on the page, counted by what it runs: the painting's
+    // own loop (the component's tick, which writes its parallax) is told
+    // apart from its light (which only draws) by the style it writes.
+    await page.addInitScript(() => {
+      const w = window as unknown as { __writes: number }
+      w.__writes = 0
+      const set = CSSStyleDeclaration.prototype.setProperty
+      CSSStyleDeclaration.prototype.setProperty = function (name: string, ...rest: [string | null, string?]) {
+        if (name.startsWith('--om-p') || name.startsWith('--om-s')) w.__writes++
+        return set.call(this, name, ...rest)
+      }
+    })
+    await gotoHome(page)
+    const painting = page.locator('[data-hero-painting]')
+    await expect(painting.locator('[data-shown="true"] .om-fig img')).toBeAttached({ timeout: 30_000 })
+    await page.waitForTimeout(1500)
+    // At rest, with no pointer over it: no parallax written, frame after frame.
+    const writes = () => page.evaluate(() => (window as unknown as { __writes: number }).__writes)
+    const before = await writes()
+    await page.waitForTimeout(1000)
+    expect((await writes()) - before, 'parallax written in a second at rest').toBe(0)
+    // Its light still moves (the component's own animation, not the loop that sleeps).
+    const first = await lightPrint(page)
+    await expect.poll(async () => (await lightPrint(page)).hash, { timeout: 5000 }).not.toBe(first.hash)
+    // The address bar: the window 80px shorter and back, three times.
+    await painting.locator('.om-root').evaluate((el) => ((el as HTMLElement & { __seen?: boolean }).__seen = true))
+    const size = page.viewportSize()!
+    for (let i = 0; i < 3; i++) {
+      await page.setViewportSize({ width: size.width, height: size.height - 80 })
+      await page.waitForTimeout(250)
+      await page.setViewportSize(size)
+      await page.waitForTimeout(250)
+    }
+    expect(await painting.locator('.om-root').evaluate((el) => !!(el as HTMLElement & { __seen?: boolean }).__seen), 'the same painting').toBe(true)
+    await expect(painting.locator('[data-shown="true"]')).toBeAttached()
+  })
+
+  test('under reduced motion the hero painting stands still: its light drawn once, nothing moving', async ({ page }) => {
+    test.skip(project() === 'no-webgl', 'no painting without WebGL')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await gotoHome(page)
+    const painting = page.locator('[data-hero-painting]')
+    await expect(painting.locator('[data-shown="true"] .om-fig img')).toBeAttached({ timeout: 30_000 })
+    // Once it has faded in, nothing in the hero moves.
+    await expect.poll(() => heroMotion(page), { message: 'what moves in the hero under reduced motion', timeout: 15_000 }).toEqual([])
+    const first = await lightPrint(page)
+    expect(first.drawn, 'the light is drawn, once').toBe(true)
+    await page.mouse.move(300, 300)
+    await page.mouse.move(900, 500, { steps: 6 })
+    await page.waitForTimeout(1200)
+    expect((await lightPrint(page)).hash, 'the light holds still').toBe(first.hash)
+    expect(await heroMotion(page), 'what moves in the hero under reduced motion, the pointer moved').toEqual([])
+    expect(await painting.locator('.om-root').evaluate((el) => (el as HTMLElement).style.getPropertyValue('--om-px') || '0')).toBe('0')
+  })
+
+  test('the painting follows the pointer: its spotlight and its figure lean after it, and come back when it leaves the hero', async ({ page }) => {
+    test.skip(project() !== 'desktop', 'a pointer that hovers')
+    await gotoHome(page)
+    const root = page.locator('[data-hero-painting] [data-shown="true"] .om-root')
+    await expect(root).toBeAttached({ timeout: 30_000 })
+    const read = () => root.evaluate((el) => ({ px: parseFloat((el as HTMLElement).style.getPropertyValue('--om-px') || '0'), sx: parseFloat((el as HTMLElement).style.getPropertyValue('--om-sx') || '50') }))
+    await page.mouse.move(700, 450)
+    await page.mouse.move(1300, 450, { steps: 8 })
+    await expect.poll(async () => (await read()).px, { message: 'the parallax follows the pointer to the right' }).toBeGreaterThan(0.4)
+    expect((await read()).sx, 'the spotlight follows it').toBeGreaterThan(60)
+    // Onto the top bar: out of the hero, and the painting comes back to rest.
+    await page.mouse.move(700, 20, { steps: 4 })
+    await expect.poll(async () => Math.abs((await read()).px), { message: 'back at rest once the pointer has left the hero' }).toBeLessThan(0.1)
+  })
+
+  test('the name keeps AA where it meets the statue, with the light at its brightest: the print behind its letters, without their halo, at 3:1 or more', async ({ page }) => {
+    test.skip(project() === 'no-webgl', 'no painting without WebGL')
+    // With the painting's light at its brightest: every shaft at its peak...
+    await lightAtPeak(page)
     await gotoHome(page)
     await expect(page.locator('[data-hero-painting] [data-shown="true"] .om-fig img')).toBeAttached({ timeout: 30_000 })
     // Landed and risen.
     await page.waitForTimeout(3500)
     for (const line of ['#hero-title > span:first-child', '#hero-title > span:last-child']) {
       const el = page.locator(line)
+      // ...and its spotlight brought as near the line as it reaches (a glow at
+      // 50% + 24% of the pointer's x and 40% + 22% of its y, across a box 20%
+      // larger than the hero on every side; it eases after the pointer).
+      const at = (await el.boundingBox())!
+      const stage = (await page.locator('#top').boundingBox())!
+      const sy = (((at.y + at.height / 2 - stage.y) / stage.height + 0.2) / 1.4) * 100
+      const ty = Math.max(-1, Math.min(1, (sy - 40) / 22))
+      await page.mouse.move(stage.x + stage.width / 2, stage.y + (ty / 2 + 0.5) * stage.height, { steps: 4 })
+      await page.waitForTimeout(1500)
       const box = (await el.boundingBox())!
       const clip = { x: 0, y: Math.max(0, box.y), width: page.viewportSize()!.width, height: Math.min(box.height, page.viewportSize()!.height - box.y) }
       const ink = await el.evaluate((e) => getComputedStyle(e).color)
@@ -318,6 +463,173 @@ test.describe('the home page', () => {
 })
 
 /**
+ * The heavy parts below the first screen (soon.tsx): not mounted as the
+ * page hydrates, but each in its own time: as its place comes near, on the
+ * first Tab, or one after another once the page has settled. Each part's
+ * first appearance is timed against the page's load event.
+ */
+test.describe('the lazy parts', () => {
+  // This describe's tests route the page's chunks (to hold one back, or to
+  // fail one) and can end while the lazy parts (soon.tsx) are still fetching
+  // theirs one after another: the handlers come off before the page closes,
+  // and any still in flight let go, so a fetch cut short by the close is not
+  // read as the test failing.
+  test.afterEach(async ({ page }) => {
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+  })
+
+  const PARTS = {
+    previews: '#products [data-preview]',
+    road: '#experience div.contents',
+    frieze: '[aria-label="Salesforce certifications"]',
+    about: '#about [aria-label="Keywords"]',
+    contact: '#contact form',
+    footer: 'footer',
+  }
+  const timeParts = (page: Page) =>
+    page.addInitScript((parts) => {
+      const w = window as unknown as { seen: Record<string, number>; loaded: number }
+      w.seen = {}
+      w.loaded = Infinity
+      addEventListener('load', () => (w.loaded = performance.now()))
+      const look = () => {
+        for (const [name, sel] of Object.entries(parts)) if (!(name in w.seen) && document.querySelector(sel)) w.seen[name] = performance.now()
+      }
+      new MutationObserver(look).observe(document, { childList: true, subtree: true })
+    }, PARTS)
+  const read = (page: Page) =>
+    page.evaluate(() => {
+      const w = window as unknown as { seen: Record<string, number>; loaded: number }
+      return { seen: w.seen, loaded: w.loaded }
+    })
+  /** Holds back the previews' chunk: the parts that mount one after another stop at the first of them. */
+  const holdPreviews = (page: Page) =>
+    page.route('**/_next/static/chunks/**', async (route) => {
+      const response = await route.fetch()
+      const body = await response.text()
+      if (body.includes('data-preview-screen')) await new Promise(() => {})
+      await route.fulfill({ response, body })
+    })
+
+  test('none mounts as the page hydrates: once it has settled, one after another in page order', async ({ page }) => {
+    await timeParts(page)
+    await gotoHome(page)
+    const { seen, loaded } = await read(page)
+    const names = Object.keys(PARTS)
+    for (const name of names) expect(seen[name] - loaded, `${name}, ms after load`).toBeGreaterThanOrEqual(2400)
+    const order = [...names].sort((a, b) => seen[a] - seen[b])
+    expect(order, 'in page order').toEqual(names)
+  })
+
+  test('a part waits its turn while the reader is scrolling, and takes it once they are still', async ({ page }) => {
+    await timeParts(page)
+    await page.goto('/')
+    await page.waitForFunction(() => document.readyState === 'complete')
+    // A reader nudging the hero up and down for 5 s after load (past the 2.5 s settle).
+    const until = Date.now() + 5000
+    while (Date.now() < until) {
+      await page.evaluate(() => window.scrollTo(0, window.scrollY ? 0 : 4))
+      await page.waitForTimeout(100)
+    }
+    expect(Object.keys((await read(page)).seen), 'mounted while the reader scrolled').toEqual([])
+    await expect.poll(async () => Object.keys((await read(page)).seen).length, { timeout: 30_000 }).toBe(Object.keys(PARTS).length)
+  })
+
+  test("from lg the footer's glass comes after the reader's first input, before they reach it, and never before", async ({ page }) => {
+    test.skip(project() !== 'desktop', 'drawn from lg, in WebGL')
+    await timeParts(page)
+    await page.goto('/')
+    await expect.poll(async () => 'footer' in (await read(page)).seen, { timeout: 30_000 }).toBe(true)
+    await page.waitForTimeout(1500)
+    // Before any input its shader would repaint the hero's painting into the page's largest paint.
+    expect(await page.locator('footer canvas').count(), 'the glass, before any input').toBe(0)
+    await page.keyboard.press('Shift')
+    await expect(page.locator('footer canvas').first(), 'the glass, after a key, at the top of the page').toBeAttached({ timeout: 10_000 })
+    expect(await page.evaluate(() => scrollY)).toBe(0)
+  })
+
+  test('the first Tab brings them all, without waiting their turn', async ({ page }) => {
+    // The previews (first in turn) held back: only the Tab can bring the rest.
+    await holdPreviews(page)
+    await page.goto('/')
+    await expect(page.locator('#hero-title')).toBeVisible()
+    await page.keyboard.press('Tab')
+    for (const name of ['road', 'frieze', 'about', 'contact', 'footer'] as const) await expect(page.locator(PARTS[name]).first(), name).toBeAttached({ timeout: 15_000 })
+    expect(await page.locator(PARTS.previews).count(), 'the previews, held back').toBe(0)
+  })
+
+  test("their code is asked for as the page hydrates, not on each part's turn", async ({ page }) => {
+    await timeParts(page)
+    await page.goto('/')
+    await expect.poll(async () => Object.keys((await read(page)).seen).length, { timeout: 30_000 }).toBe(Object.keys(PARTS).length)
+    // By the time the first part mounts on its turn (seconds after the page
+    // has loaded), every script the page will want has long been asked for.
+    const after = await page.evaluate(() => {
+      const seen = (window as unknown as { seen: Record<string, number> }).seen
+      const first = Math.min(...Object.values(seen))
+      return performance
+        .getEntriesByType('resource')
+        .filter((e) => (e as PerformanceResourceTiming).initiatorType === 'script' && e.startTime > first)
+        .map((e) => e.name.replace(/^.*\//, ''))
+    })
+    expect(after, "scripts asked for on a part's turn").toEqual([])
+  })
+
+  test('a reader flinging down the page early on a slow phone network never meets an empty place', async ({ page }) => {
+    test.skip(project() !== 'mobile', 'a phone, on a phone network')
+    test.setTimeout(90_000)
+    // Each part's place, and the time it stood on screen empty.
+    await page.addInitScript((parts) => {
+      const w = window as unknown as { empty: Record<string, number> }
+      w.empty = {}
+      let last = performance.now()
+      const loop = (now: number) => {
+        const dt = now - last
+        last = now
+        for (const [name, sel] of Object.entries(parts)) {
+          if (name === 'previews' || document.querySelector(sel)) continue
+          // The place: the section's last block, a block of the part's height.
+          const place = name === 'footer' ? document.querySelector('main + div') : document.querySelector(`#${{ road: 'experience', frieze: 'credentials', about: 'about', contact: 'contact' }[name]} > :last-child`)
+          const r = place?.getBoundingClientRect()
+          if (r && r.height > 0 && r.bottom > 0 && r.top < innerHeight) w.empty[name] = (w.empty[name] ?? 0) + dt
+        }
+        requestAnimationFrame(loop)
+      }
+      requestAnimationFrame(loop)
+    }, PARTS)
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Network.enable')
+    // About a slow 4G: 150 ms round trips, 1.6 Mbps down.
+    await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: (1.6 * 1024 * 1024) / 8, uploadThroughput: (750 * 1024) / 8 })
+    await page.goto('/', { waitUntil: 'commit' })
+    await page.waitForFunction(() => Object.keys(document.querySelector('main') ?? {}).some((k) => k.startsWith('__react')), null, { timeout: 60_000 })
+    await page.waitForTimeout(1000)
+    // Down the whole page at 3000 px a second, then a moment at the end.
+    const end = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)
+    for (let y = 0; y < end; ) {
+      y = Math.min(end, y + 150)
+      await page.evaluate((y) => window.scrollTo(0, y), y)
+      await page.waitForTimeout(50)
+    }
+    await page.waitForTimeout(3000)
+    const empty = await page.evaluate(() => (window as unknown as { empty: Record<string, number> }).empty)
+    for (const name of ['road', 'frieze', 'about', 'contact', 'footer']) expect(Math.round(empty[name] ?? 0), `${name}: ms on screen while empty`).toBeLessThanOrEqual(250)
+    await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
+  })
+
+  test('a link to #contact mounts the parts near where it lands, without waiting their turn', async ({ page }) => {
+    await holdPreviews(page)
+    await page.goto('/#contact')
+    for (const name of ['about', 'contact', 'footer'] as const) await expect(page.locator(PARTS[name]).first(), name).toBeAttached({ timeout: 15_000 })
+    await page.waitForTimeout(1500)
+    // Act III, more than two screens above, waits its turn (behind the held previews).
+    const far = await page.evaluate(() => document.querySelector('#experience')!.getBoundingClientRect().bottom < -2 * innerHeight)
+    if (far) expect(await page.locator(PARTS.road).count(), 'Act III, far above').toBe(0)
+    expect(await page.locator(PARTS.previews).count(), 'the previews, held back').toBe(0)
+  })
+})
+
+/**
  * Every act header's entrance (section-header.tsx, reveal.ts): the numeral
  * alone as the chapter mark, then the kicker, the h2 and the intro, each
  * part held only while the header waits below the screen, played once as
@@ -384,6 +696,22 @@ test.describe('act headers', () => {
     expect(await page.locator('#hero-title').evaluate((h1) => [h1, ...h1.querySelectorAll('*')].flatMap((el) => el.getAnimations()).length)).toBe(0)
   })
 
+  test('what waits below the screen is held by its own style, not by a paused animation (which would keep a compositor layer)', async ({ page }) => {
+    await gotoHome(page)
+    await expect(page.locator('[data-inscription]').first()).toBeAttached({ timeout: 30_000 })
+    const at = await page.evaluate(() => ({
+      held: document.querySelectorAll('main [data-held]').length,
+      headers: document.querySelectorAll('main [data-reveal][data-held]').length,
+      // (The Old Masters stages' own animations are theirs to hold.)
+      paused: document
+        .getAnimations()
+        .filter((a) => a.playState === 'paused' && a.effect?.getTiming().iterations !== Infinity && !((a.effect as KeyframeEffect | null)?.target as Element | null)?.closest('.om-root')).length,
+    }))
+    expect(at.headers, 'the act headers below wait at their first frame').toBeGreaterThan(0)
+    expect(at.held).toBeGreaterThanOrEqual(at.headers)
+    expect(at.paused, 'no entrance is an animation paused at its start').toBe(0)
+  })
+
   test('a header on screen as the page starts is never drawn below full', async ({ page }) => {
     await page.addInitScript(() => {
       const low = [1, 1, 1, 1]
@@ -422,8 +750,14 @@ test.describe('act headers', () => {
     await gotoHome(page)
     await expect(page.locator('#contact form')).toBeAttached({ timeout: 30_000 })
     await expect(page.locator('[data-inscription]').first()).toBeAttached({ timeout: 30_000 })
+    // Held: waiting at its first frame (held.ts marks it data-held), or an animation paused there.
     const held = () =>
-      page.evaluate(() => [...document.querySelectorAll('main *')].filter((el) => el.getAnimations().some((a) => a.playState === 'paused') && Number(getComputedStyle(el).opacity) < 0.99).length)
+      page.evaluate(
+        () =>
+          [...document.querySelectorAll('main *')].filter(
+            (el) => (el.hasAttribute('data-held') || el.getAnimations().some((a) => a.playState === 'paused')) && Number(getComputedStyle(el).opacity) < 0.99,
+          ).length,
+      )
     // At the top of the page the acts below are held at their first frame...
     await expect.poll(held).toBeGreaterThan(0)
     // ...and as the page prints, every one of them is let go, whole. Read at
@@ -435,7 +769,7 @@ test.describe('act headers', () => {
       w.heldAtPrint = -1
       addEventListener('beforeprint', () => {
         w.heldAtPrint = [...document.querySelectorAll('main *')].filter(
-          (el) => el.getAnimations().some((a) => a.playState === 'paused') && Number(getComputedStyle(el).opacity) < 0.99,
+          (el) => (el.hasAttribute('data-held') || el.getAnimations().some((a) => a.playState === 'paused')) && Number(getComputedStyle(el).opacity) < 0.99,
         ).length
       })
     })

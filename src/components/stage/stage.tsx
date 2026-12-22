@@ -11,6 +11,7 @@ import { Experience } from './experience'
 import { Credentials } from './credentials'
 import { STAGE_FOCUS, STAGE_STYLE, stageButton, stageLink } from './look'
 import { HeroPainting } from './hero-painting'
+import { Soon } from './soon'
 
 /* ---------------------------------------------------------- lazy parts -- */
 
@@ -22,10 +23,13 @@ import { HeroPainting } from './hero-painting'
  * topojson for the globe, and the message box with its motion parts;
  * contact.tsx, around contact-card.tsx) and the footer (the paper shaders'
  * fluted glass; footer.tsx). Experience's Lifeline (experience-road.tsx)
- * and Act IV's frieze (frieze.tsx) are two more. Each is fetched as soon
- * as the page hydrates, so it is in place long before anyone scrolls or
- * Tabs to it; until then a block of the same height holds its place, so
- * nothing below moves when it lands. The sections, their ids and their
+ * and Act IV's frieze (frieze.tsx) are two more, and the products'
+ * previews (products.tsx). Each mounts on its own (soon.tsx): as its place
+ * comes within two screens, on the first Tab, as the page prints, or else
+ * one after another once the page has settled, so it is in place long
+ * before anyone scrolls or Tabs to it, and none of them weighs on the
+ * hero's opening. Until then a block of the same height holds its place,
+ * so nothing below moves when it lands. The sections, their ids and their
  * headers are the page's own HTML. The heights are the components' own,
  * measured from 320 to 1920 wide (each band where its text wraps alike;
  * exact at the common phone widths, at 640, 768, 1024, 1152 (About's wide
@@ -37,37 +41,47 @@ const hold = (className: string) =>
   function Holding() {
     return <div aria-hidden="true" className={className} />
   }
+/** The same block, as the place soon.tsx watches. */
+const place = (className: string) =>
+  function Place(ref: (el: HTMLDivElement | null) => void) {
+    return <div ref={ref} aria-hidden="true" className={className} />
+  }
 
-const AboutTemplate = dynamic(() => import('./about'), {
-  ssr: false,
-  loading: hold('h-[826px] max-[334px]:h-[908px] min-[335px]:max-[367px]:h-[878px] min-[368px]:max-[373px]:h-[848px] min-[417px]:max-[457px]:h-[796px] min-[458px]:max-[517px]:h-[766px] min-[518px]:max-[607px]:h-[736px] min-[608px]:h-[706px] min-[52rem]:h-[676px] min-[65rem]:h-[646px] min-[72rem]:h-[686px] min-[76rem]:h-[637px]'),
-})
-const ContactBlock = dynamic(() => import('./contact'), {
-  ssr: false,
-  // Its own height plus the mt-12 / md:mt-16 its CONTACT_LOOK gives it.
-  loading: hold('h-[1187px] min-[324px]:h-[1167px] min-[374px]:h-[1144px] min-[436px]:h-[1112px] sm:h-[1029px] min-[681px]:h-[1006px] md:h-[1037px] lg:h-[575px]'),
-})
-const Footer = dynamic(() => import('./footer'), {
-  ssr: false,
-  // A colophon on a phone, two columns from lg (footer.tsx), a fixed height at each width.
-  loading: hold('h-[529px] bg-background min-[325px]:h-[496px] min-[369px]:h-[452px] min-[414px]:h-[418px] min-[612px]:h-[385px] min-[689px]:h-[341px] md:h-[353px] lg:h-[452px]'),
-})
+const ABOUT_BLOCK =
+  'h-[826px] max-[334px]:h-[908px] min-[335px]:max-[367px]:h-[878px] min-[368px]:max-[373px]:h-[848px] min-[417px]:max-[457px]:h-[796px] min-[458px]:max-[517px]:h-[766px] min-[518px]:max-[607px]:h-[736px] min-[608px]:h-[706px] min-[52rem]:h-[676px] min-[65rem]:h-[646px] min-[72rem]:h-[686px] min-[76rem]:h-[637px]'
+// Its own height plus the mt-12 / md:mt-16 its CONTACT_LOOK gives it.
+const CONTACT_BLOCK =
+  'h-[1187px] min-[324px]:h-[1167px] min-[374px]:h-[1144px] min-[436px]:h-[1112px] sm:h-[1029px] min-[681px]:h-[1006px] md:h-[1037px] lg:h-[575px]'
+// A colophon on a phone, two columns from lg (footer.tsx), a fixed height at each width.
+const FOOTER_BLOCK =
+  'h-[529px] bg-background min-[325px]:h-[496px] min-[369px]:h-[452px] min-[414px]:h-[418px] min-[612px]:h-[385px] min-[689px]:h-[341px] md:h-[353px] lg:h-[452px]'
+
+const loadAbout = () => import('./about')
+const loadContact = () => import('./contact')
+const loadFooter = () => import('./footer')
+const AboutTemplate = dynamic(loadAbout, { ssr: false, loading: hold(ABOUT_BLOCK) })
+const ContactBlock = dynamic(loadContact, { ssr: false, loading: hold(CONTACT_BLOCK) })
+const Footer = dynamic(loadFooter, { ssr: false, loading: hold(FOOTER_BLOCK) })
+const aboutPlace = place(ABOUT_BLOCK)
+const contactPlace = place(CONTACT_BLOCK)
+const footerPlace = place(FOOTER_BLOCK)
 
 /* ---------------------------------------------------------------- hero -- */
 
 /**
  * The hero is a page of the intro's book (Roman, 2026-11-01, of the curtain
  * and its stage light: "i like the roman theme better", "i actually hate
- * it"): the Old Masters print the intro lands on, still, with Hercules
- * standing in it, his words above him and his name across its foot.
+ * it"): the Old Masters print the intro lands on, with Hercules standing
+ * in it, his words above him and his name across its foot.
  *
  * The print's ground is the page's own HTML, so it is there before the
  * painting and without it (no scripts, no WebGL, a browser that saves data):
  * the intro's flood (the wash welling up from the floor, the component's
- * own gradient in the palette, imperial.ts), its vignette and its grain,
- * still. The painting (hero-painting.tsx) lands between the flood and the
- * grain, so the grain and the vignette lie over the statue too, as the
- * intro's do.
+ * own gradient in the palette, imperial.ts), its vignette and its grain.
+ * The painting (hero-painting.tsx) lands between the flood and the grain,
+ * so the grain and the vignette lie over the statue too, as the intro's do,
+ * and brings the intro's living landing with it: its light and dust, its
+ * spotlight on the pointer, the statue breathing, the grain moving.
  */
 const FLOOD =
   'pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_90%_80%_at_50%_110%,color-mix(in_srgb,var(--stage-wash),var(--stage-glow)_14%)_0%,var(--stage-wash)_55%,color-mix(in_srgb,var(--stage-wash),var(--background)_55%)_100%)]'
@@ -78,8 +92,10 @@ const SHADE =
 
 /**
  * The print's grain, as the intro's: fine grey noise laid over everything
- * in overlay, at the noir tone's strength; still, where the intro's
- * flickers.
+ * in overlay, at the noir tone's strength, a little larger than the hero
+ * (as the component's is larger than its stage) so it can move. Still on
+ * its own; while the painting is here it flickers as the intro's does
+ * (hero-painting-stage.tsx).
  */
 const GRAIN = {
   backgroundImage:
@@ -152,7 +168,7 @@ function Hero() {
       <div aria-hidden="true" className={FLOOD} />
       <HeroPainting />
       <div aria-hidden="true" className={SHADE} />
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-[0.11] mix-blend-overlay" style={GRAIN} />
+      <div aria-hidden="true" data-hero-grain="" className="pointer-events-none absolute -inset-8 opacity-[0.11] mix-blend-overlay" style={GRAIN} />
       <div className="relative z-[1] flex min-h-svh flex-col px-4 pb-[max(1rem,3svh)] pt-[calc(3.5rem+4svh)] md:px-12 md:pt-[calc(4rem+5svh)]">
         <h1 id="hero-title" className={cn('order-last text-center', NAME, FOOT, NAME_HALO)}>
           <span className="block whitespace-nowrap pl-[0.06em] text-(length:--n) leading-[0.82] tracking-[0.06em]">{PERSON.first}</span>{' '}
@@ -198,7 +214,9 @@ function About() {
           intro="Music, family, and the tools I build with."
         />
       </Container>
-      <AboutTemplate />
+      <Soon load={loadAbout} hold={aboutPlace}>
+        <AboutTemplate />
+      </Soon>
     </section>
   )
 }
@@ -217,7 +235,9 @@ function Contact() {
           intro="Write to me directly, or leave a note below."
         />
       </Container>
-      <ContactBlock />
+      <Soon load={loadContact} hold={contactPlace}>
+        <ContactBlock />
+      </Soon>
     </section>
   )
 }
@@ -250,7 +270,9 @@ export function Stage({ children }: { children?: React.ReactNode }) {
         {/* The server page's <noscript> summary, inside the one <main>. */}
         {children}
       </main>
-      <Footer />
+      <Soon load={loadFooter} hold={footerPlace}>
+        <Footer />
+      </Soon>
     </div>
   )
 }

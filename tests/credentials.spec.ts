@@ -31,6 +31,45 @@ function motion(page: Page) {
   })
 }
 
+/**
+ * Whether the sheen crosses the rank's name within `ms`: its gradient seen
+ * anywhere between its two parked ends (100% before a crossing, 0% after).
+ */
+const crosses = (page: Page, ms: number) =>
+  honourOf(page).evaluate(
+    (box, ms) =>
+      new Promise<boolean>((resolve) => {
+        const name = box.querySelector('.rk-award > div > :nth-child(2)')!
+        const start = performance.now()
+        const look = () => {
+          const x = getComputedStyle(name).backgroundPositionX
+          if (x !== '0%' && x !== '100%') resolve(true)
+          else if (performance.now() - start > ms) resolve(false)
+          else requestAnimationFrame(look)
+        }
+        look()
+      }),
+    ms,
+  )
+
+/** Whether the sheen moves at all within `ms` (off screen it holds wherever it was, even mid-crossing). */
+const sheenMoves = (page: Page, ms: number) =>
+  honourOf(page).evaluate(
+    (box, ms) =>
+      new Promise<boolean>((resolve) => {
+        const name = box.querySelector('.rk-award > div > :nth-child(2)')!
+        const first = getComputedStyle(name).backgroundPositionX
+        const start = performance.now()
+        const look = () => {
+          if (getComputedStyle(name).backgroundPositionX !== first) resolve(true)
+          else if (performance.now() - start > ms) resolve(false)
+          else requestAnimationFrame(look)
+        }
+        look()
+      }),
+    ms,
+  )
+
 /** The opacity each of the honour's words is drawn at. */
 const wordOpacities = (page: Page) =>
   honourOf(page).evaluate((box, words) => words.map((w) => Number(getComputedStyle(box.querySelector(w)!).opacity)), WORDS)
@@ -98,17 +137,25 @@ test.describe('Act IV, the rank', () => {
 
   test('arrives once in view, comes to rest, and its sheen comes round only while on screen; the rays hold still', async ({ page }) => {
     await gotoHome(page)
-    // Off screen as the page opens: the entrance is ready, its words held back.
-    await expect.poll(() => motion(page).then((m) => m.entrance)).toBeGreaterThan(0)
-    expect((await motion(page)).running, 'nothing moves before it is seen').toBe(0)
+    // Off screen as the page opens: the entrance is ready, its words held
+    // back at their first frames, with no animation made yet (held.ts), so
+    // nothing in it needs a layer of its own while it waits.
+    const waiting = () => honourOf(page).evaluate((box) => box.querySelectorAll('[data-held]').length)
+    await expect.poll(waiting).toBeGreaterThan(0)
+    expect(await motion(page), 'nothing made, nothing moving, before it is seen').toEqual({ total: 1, entrance: 0, running: 0 })
     expect(await wordOpacities(page)).toEqual(expect.arrayContaining([0]))
 
     await bringIn(page)
     // The entrance plays and lets go of every element once done.
+    await expect.poll(waiting).toBe(0)
     await expect.poll(() => motion(page).then((m) => m.entrance), { timeout: 20_000 }).toBe(0)
     expect((await wordOpacities(page)).every((o) => o === 1), 'every word drawn in full').toBe(true)
     // What keeps going while it is on screen: the sheen across the name, and nothing else.
-    await expect.poll(() => motion(page)).toEqual({ total: 1, entrance: 0, running: 1 })
+    expect(await motion(page).then((m) => [m.total, m.entrance])).toEqual([1, 0])
+    expect(await crosses(page, 10_000), 'the sheen crosses the name').toBe(true)
+    // Between crossings it rests, parked, and holds still (nothing drawn anew on every frame).
+    await expect.poll(() => motion(page).then((m) => m.running), { timeout: 12_000 }).toBe(0)
+    expect(await crosses(page, 10_000), 'and comes round again').toBe(true)
     // The glory is a still sunburst: its rays never turn.
     const rays = await honourOf(page).locator('[data-rays]').evaluate((el) => ({ animations: el.getAnimations().length, transform: getComputedStyle(el).transform }))
     expect(rays).toEqual({ animations: 0, transform: 'none' })
@@ -116,8 +163,9 @@ test.describe('Act IV, the rank', () => {
     // Off screen, all of it holds still.
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
     await expect.poll(() => motion(page).then((m) => m.running)).toBe(0)
+    expect(await sheenMoves(page, 8000), 'off screen, the sheen holds still').toBe(false)
     await bringIn(page)
-    await expect.poll(() => motion(page).then((m) => m.running)).toBe(1)
+    expect(await crosses(page, 10_000), 'back on screen, it does').toBe(true)
   })
 
   test('opens finished when the page lands on it: nothing seen is hidden to be brought in again', async ({ page }) => {
@@ -147,7 +195,7 @@ test.describe('Act IV, the rank', () => {
     expect(await page.evaluate(() => (window as unknown as { __low: number[] }).__low), 'the lowest opacity of each word while on screen').toEqual([1, 1, 1])
     expect((await motion(page)).entrance, 'no entrance').toBe(0)
     // Its sheen still comes round.
-    await expect.poll(() => motion(page).then((m) => m.running)).toBe(1)
+    expect(await crosses(page, 10_000)).toBe(true)
   })
 
   test('stands still and whole under reduced motion', async ({ page }) => {
@@ -327,6 +375,26 @@ test.describe('Act IV, the frieze', () => {
     const paused = await at()
     await sleep(600)
     expect(await at(), 'paused, it holds').toBe(paused)
+  })
+
+  test('from md: the row runs only near the screen, and moves on from where it stood', async ({ page }) => {
+    test.skip(project() === 'mobile', 'the wide layout')
+    await gotoHome(page)
+    await bringFriezeIn(page)
+    const frieze = friezeOf(page)
+    const at = () => frieze.evaluate((root) => getComputedStyle(root.querySelector(':scope > div > div > div')!).transform)
+    const first = await at()
+    await sleep(600)
+    expect(await at(), 'on screen, it runs').not.toBe(first)
+    // Off screen: its frame loop stops, so it holds where it stood.
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await sleep(400)
+    const away = await at()
+    await sleep(600)
+    expect(await at(), 'off screen, it holds').toBe(away)
+    await bringFriezeIn(page)
+    await sleep(600)
+    expect(await at(), 'back on screen, it runs again').not.toBe(away)
   })
 
   test('from md under reduced motion: the eight standing still in the page column, two to a row, no pause', async ({ page }) => {

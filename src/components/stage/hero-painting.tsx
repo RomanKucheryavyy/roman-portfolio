@@ -14,8 +14,10 @@ import { savesData } from './intro-gate'
  * box, and when it plays.
  *
  * Decoration only: aria-hidden and inert, so nothing in it is read, takes
- * focus or catches the pointer. The hero's words and its print's ground
- * (the flood, the vignette, the grain) are the page's, in its server HTML.
+ * focus or catches the pointer (the stage is handed the pointer's moves
+ * over the hero, for its spotlight and parallax). The hero's words and its
+ * print's ground (the flood, the vignette, the grain) are the page's, in
+ * its server HTML.
  *
  * It loads after the page: the stage, the component and the two photographs
  * are fetched once the browser is idle after hydration (next/dynamic, no
@@ -26,16 +28,20 @@ import { savesData } from './intro-gate'
  * intro.tsx) it waits (the intro fetches the component itself, and the
  * David, and on a wide screen Hercules too), and mounts once the intro has
  * lifted off, so the visitor sees Hercules rise onto the page the intro has
- * just revealed and the two stages never draw at once; once the hero has
- * left the screen the stage unmounts (the component's frame loop stops with
- * it), and it comes back when the hero does.
+ * just revealed and the two stages never draw at once. While the hero is
+ * off screen the stage holds still (the component's `paused`: its light,
+ * its dust, its frame loop and its CSS animations stop, and the grain with
+ * them), so a reader who scrolls a little way down and back finds it as it
+ * was; once the hero is more than a screen away the stage unmounts, and it
+ * mounts again when the hero comes within half a screen (NEAR, FAR), so it
+ * is not taken down and put up again at the edge of the screen.
  *
  * Never at all (the hero is then its print's ground and its words) for a
  * browser that asks to save data or reports a 2G connection (the intro's
  * own test: the stage and the photographs are about 200 KB more), nor for
  * one with no WebGL, the sign of a machine drawing every frame in software,
- * where a full-screen blended print beneath the page would take frames the
- * page needs.
+ * where a full-screen blended print beneath the page, its light drawn anew
+ * every frame, would take frames the page needs.
  *
  * If the stage's chunk fails to load (a deploy that replaced it, a broken
  * connection, a blocker), the painting is simply not there: the failure
@@ -47,6 +53,15 @@ const HeroPaintingStage = dynamic(() => import('./hero-painting-stage').catch(()
 
 /** Idle, or this long after hydration at the latest. */
 const IDLE_TIMEOUT_MS = 1500
+
+/**
+ * Mounted once the hero comes within half a screen of the viewport, and
+ * unmounted only once it is more than a screen away: between the two the
+ * stage stays (held still while off screen), so a scroll back and forth at
+ * the hero's foot never mounts it again.
+ */
+const NEAR = '50% 0px 50% 0px'
+const FAR = '100% 0px 100% 0px'
 
 /** No intro on screen (none at all, or it has lifted off entirely). */
 const introClear = () => !document.documentElement.hasAttribute('data-intro')
@@ -64,31 +79,24 @@ function drawsWebGL(): boolean {
 
 export function HeroPainting() {
   const ref = useRef<HTMLDivElement>(null)
+  // Ready: the browser idle, saving no data, drawing WebGL, and no intro up.
+  const [ready, setReady] = useState(false)
   const [live, setLive] = useState(false)
+  const [onScreen, setOnScreen] = useState(false)
 
   useEffect(() => {
-    const el = ref.current
-    if (!el) return
     let idle = false
-    let inView = false
     let clear = introClear()
-    const update = () => setLive(idle && inView && clear)
-    const watch = new IntersectionObserver((entries) => {
-      // The last entry is the box's current state.
-      inView = entries[entries.length - 1].isIntersecting
-      update()
-    })
+    const update = () => setReady(idle && clear)
     const intro = new MutationObserver(() => {
       clear = introClear()
       update()
     })
     intro.observe(document.documentElement, { attributes: true, attributeFilter: ['data-intro'] })
-    watch.observe(el)
     const done = () => {
       // Asked once, when the browser is idle: nothing more happens for a
       // browser that saves data, or one without WebGL.
       if (savesData() || !drawsWebGL()) {
-        watch.disconnect()
         intro.disconnect()
         return
       }
@@ -103,16 +111,32 @@ export function HeroPainting() {
     const ric = typeof window.requestIdleCallback === 'function'
     const id = ric ? window.requestIdleCallback(done, { timeout: IDLE_TIMEOUT_MS }) : window.setTimeout(done, 200)
     return () => {
-      watch.disconnect()
       intro.disconnect()
       if (ric) window.cancelIdleCallback(id)
       else window.clearTimeout(id)
     }
   }, [])
 
+  // One watch at a time on the edge: for NEAR while the painting is down,
+  // for FAR while it is up, and then for the screen itself (it is paused
+  // off screen). Each hands on the box's current state (a batch's last entry).
+  useEffect(() => {
+    const el = ref.current
+    if (!el || !ready) return
+    const now = (entries: IntersectionObserverEntry[]) => entries[entries.length - 1].isIntersecting
+    const edge = new IntersectionObserver((entries) => now(entries) !== live && setLive(!live), { rootMargin: live ? FAR : NEAR })
+    const screen = live ? new IntersectionObserver((entries) => setOnScreen(now(entries))) : null
+    edge.observe(el)
+    screen?.observe(el)
+    return () => {
+      edge.disconnect()
+      screen?.disconnect()
+    }
+  }, [ready, live])
+
   return (
     <div ref={ref} aria-hidden="true" inert data-hero-painting="" className="pointer-events-none absolute inset-0">
-      {live ? <HeroPaintingStage /> : null}
+      {live ? <HeroPaintingStage paused={!onScreen} /> : null}
     </div>
   )
 }

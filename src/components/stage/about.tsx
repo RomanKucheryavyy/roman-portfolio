@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { PortfolioTemplate, type PortfolioBadge } from '@/components/ui/portfolio-hero-physics'
 import { PERSON, ROLES, SKILLS } from '@/lib/content'
+import { portraitOf } from './files'
+import { hold } from './held'
 
 /**
  * Act V's template, configured: the About section's own glue, in a module
@@ -131,15 +133,10 @@ const EASE = 'cubic-bezier(0.16, 1, 0.3, 1)'
 function unveil(portrait: HTMLElement): () => void {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)')
   if (reduce.matches || portrait.getBoundingClientRect().top < innerHeight) return () => {}
-  const anims = [
-    portrait.animate([{ clipPath: 'inset(0 0 100% 0)' }, { clipPath: 'inset(0 0 0% 0)' }], { duration: 1100, easing: EASE, fill: 'both' }),
-  ]
+  const anims = [hold(portrait, [{ clipPath: 'inset(0 0 100% 0)' }, { clipPath: 'inset(0 0 0% 0)' }], { duration: 1100, easing: EASE, fill: 'both' })]
   const photo = portrait.querySelector('img')
-  if (photo) anims.push(photo.animate([{ transform: 'scale(1.14)' }, { transform: 'none' }], { duration: 1600, easing: EASE, fill: 'both' }))
-  for (const a of anims) {
-    a.pause()
-    a.finished.then(() => a.cancel(), () => {})
-  }
+  if (photo) anims.push(hold(photo, [{ transform: 'scale(1.14)' }, { transform: 'none' }], { duration: 1600, easing: EASE, fill: 'both' }))
+  for (const a of anims) a.finished.then(() => a.cancel(), () => {})
   // Watched through its row (the portrait and his name): the clip it is
   // held under would hide it from an observer of its own.
   const io = new IntersectionObserver(
@@ -205,7 +202,7 @@ export default function About() {
         name={PERSON.name}
         role={`${ROLES[0].title} · ${ROLES[0].company}`}
         bio={BIO}
-        avatar={PERSON.photo}
+        avatar={portraitOf(PERSON.photo)}
         links={[
           { label: 'LinkedIn', href: PERSON.links.linkedin },
           { label: 'GitHub', href: PERSON.links.github },

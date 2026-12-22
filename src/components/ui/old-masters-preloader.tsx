@@ -58,6 +58,10 @@ export interface OldMastersFigure {
   softness?: number
   /** Keep this figure on narrow stages. */
   phone?: boolean
+  // [site edit] width, height: a photograph whose size is known is placed at once, not loaded first to measure it.
+  /** The photograph's natural size in px, when known. */
+  width?: number
+  height?: number
 }
 
 export interface OldMastersPalette {
@@ -85,8 +89,9 @@ export type OldMastersTone = "noir" | "carmine" | "vellum"
 export type OldMastersFace = "didone" | "condensed" | "grotesk"
 
 export interface OldMastersPreloaderProps {
-  /** Real progress, 0–100. Leave it out to run a simulated load. */
-  progress?: number
+  // [site edit] progress as a function: read on every frame, so a page that steps its own load need not render the stage again at each step.
+  /** Real progress, 0–100, or a function the frame loop reads it from. Leave it out to run a simulated load. */
+  progress?: number | (() => number)
   /** Length of the simulated load. */
   durationMs?: number
   /** The word is shown filling at least this long, however fast the load. */
@@ -99,6 +104,9 @@ export interface OldMastersPreloaderProps {
   figures?: OldMastersFigure[]
   /** A photograph behind everything, darkened and softened. null for none. */
   backdrop?: string | null
+  // [site edit] backdropSize: as a figure's width and height.
+  /** The backdrop's natural size in px, when known. */
+  backdropSize?: { width: number; height: number }
   /** Figures nearer than this stand in front of the word; the rest stand behind it. */
   wordDepth?: number
   /** Brightness multiplier for the figures once they are up. */
@@ -109,6 +117,15 @@ export interface OldMastersPreloaderProps {
   rays?: boolean
   /** Dust drifting in the light. */
   dust?: boolean
+  // [site edit] lightScale: the light is drawn under a 4px blur, so it needs few pixels of its own.
+  /** Backing pixels of the light's canvas per CSS pixel. Defaults to min(1.5, devicePixelRatio). */
+  lightScale?: number
+  // [site edit] paused: a stage off screen does nothing.
+  /** Hold everything that runs by itself: the frame loops stop and the CSS animations pause, until it is false again, where they left off. */
+  paused?: boolean
+  // [site edit] thrifty: the same stage, without the work nobody sees. Published (absent or false): none of this.
+  /** Do no work that shows nothing: the frame loop sleeps once nothing moves, the light is drawn from the unveil on (it stands at opacity 0 through the load), its canvas is allocated again only when its size changes, the grain is painted once per seed, the word is laid out unseen until it is first fitted, and one stylesheet serves every copy. */
+  thrifty?: boolean
   /** How far the scene tilts under the pointer, in degrees. 0 for none. */
   tilt?: number
   /** The large word. Fitted to the width of the stage. */
@@ -593,6 +610,12 @@ const OM_CSS = `
 }
 `
 
+// [site edit] paused: every CSS animation on the stage (each one OM_CSS declares, named here so the rule is
+// matched against those elements alone, not every element on the page) holds where it is, and plays on from there.
+const OM_SITE_CSS = `
+.om-root[data-paused="true"] .om-flash, .om-root[data-paused="true"] .om-grain, .om-root[data-paused="true"] .om-ring-spin, .om-root[data-paused="true"] .om-sheen, .om-root[data-paused="true"] .om-fig-in, .om-root[data-paused="true"] .om-star svg, .om-root[data-paused="true"] .om-hint i { animation-play-state: paused !important; }
+`
+
 const STAR_PATH = "M12 0C12.6 6.8 17.2 11.4 24 12C17.2 12.6 12.6 17.2 12 24C11.4 17.2 6.8 12.6 0 12C6.8 11.4 11.4 6.8 12 0Z"
 const STARS = [
   { x: "4.4%", y: "15%", small: false, under: false },
@@ -645,6 +668,17 @@ function paintGrain(seed: number) {
   return c.toDataURL("image/png")
 }
 
+// [site edit] the grain is painted once per seed, not encoded again on every mount.
+const GRAINS = new Map<number, string>()
+function grainOf(seed: number) {
+  let url = GRAINS.get(seed)
+  if (url === undefined) {
+    url = paintGrain(seed)
+    if (url) GRAINS.set(seed, url)
+  }
+  return url
+}
+
 let omUid = 0
 
 export default function OldMastersPreloader({
@@ -660,6 +694,10 @@ export default function OldMastersPreloader({
   duotone,
   rays = true,
   dust = true,
+  lightScale,
+  paused = false,
+  thrifty = false,
+  backdropSize,
   tilt = 2.5,
   wordmark = "Arcadia",
   wordAs = "h1",
@@ -733,6 +771,8 @@ export default function OldMastersPreloader({
   const [fontsReady, setFontsReady] = React.useState(0)
   const [grain, setGrain] = React.useState("")
   const [fs, setFs] = React.useState(120)
+  // [site edit] thrifty: the word's box is laid out unseen until the word is first fitted (its letters are at opacity 0 then), so the fit moving it is no layout shift.
+  const [fitted, setFitted] = React.useState(false)
   const [metrics, setMetrics] = React.useState({ base: 0.16, cap: 0.7 })
 
   const phaseRef = React.useRef(phase)
@@ -753,6 +793,15 @@ export default function OldMastersPreloader({
   // [site edit] formatCount: read by the frame loop, like the callbacks above.
   const formatCountRef = React.useRef(formatCount)
   formatCountRef.current = formatCount
+  // [site edit] paused, and frame loops that sleep once settled: each loop's
+  // wake and pause, called from the pointer, the phase, the progress and paused.
+  const pausedRef = React.useRef(paused)
+  pausedRef.current = paused
+  // [site edit] thrifty: read by the frame loop.
+  const thriftyRef = React.useRef(thrifty)
+  thriftyRef.current = thrifty
+  const tickCtl = React.useRef({ wake: () => {}, pause: () => {} })
+  const lightCtl = React.useRef({ wake: () => {}, pause: () => {} })
 
   const chars = React.useMemo(() => omSplit(wordmark, scriptInitial), [wordmark, scriptInitial])
   const hasChildren = children !== undefined && children !== null
@@ -814,7 +863,8 @@ export default function OldMastersPreloader({
   }, [])
 
   // Every photograph's natural size, for its box and its mask.
-  const srcKey = figures.map((f) => f.src).join("\n") + "\n" + (backdrop || "")
+  // [site edit] width, height, backdropSize: only the sizes not given are measured.
+  const srcKey = figures.filter((f) => !(f.width && f.height)).map((f) => f.src).join("\n") + "\n" + (backdrop && !backdropSize ? backdrop : "")
   React.useEffect(() => {
     if (typeof Image === "undefined") return
     let live = true
@@ -833,8 +883,10 @@ export default function OldMastersPreloader({
 
   // Grain is painted once, on mount.
   React.useEffect(() => {
-    setGrain(paintGrain(omHash(wordmark) ^ 0x9e3779b9))
-  }, [wordmark])
+    // [site edit] thrifty: once per seed (grainOf)
+    const seed = omHash(wordmark) ^ 0x9e3779b9
+    setGrain(thrifty ? grainOf(seed) : paintGrain(seed))
+  }, [wordmark, thrifty])
 
   // Fit the wordmark to the stage width and read the face's metrics.
   React.useEffect(() => {
@@ -856,6 +908,8 @@ export default function OldMastersPreloader({
     const pad = Math.max(10, size.w * 0.025)
     const maxFs = (size.h * 0.34) / cap
     setFs(Math.round(omFit(w100, size.w - pad * 2, maxFs, 36)))
+    // [site edit] thrifty: fitted
+    setFitted(true)
   }, [size, chars, faceDef, scriptFamily, fontsReady])
 
   // The rule leaves a gap round the eyebrow.
@@ -890,14 +944,28 @@ export default function OldMastersPreloader({
     let last = performance.now()
     const start = last
     let done = phaseRef.current !== "load"
+    // [site edit] paused: time spent paused is not time loading.
+    let pausedAt = -1
+    let pausedFor = 0
     const tick = (now: number) => {
+      raf = 0
+      // [site edit] paused
+      if (pausedRef.current) {
+        if (pausedAt < 0) pausedAt = now
+        return
+      }
       const dt = Math.min(64, now - last)
       last = now
       const root = rootRef.current
+      // [site edit] thrifty: the loop asks for another frame only while something moves (busy).
+      let busy = false
       // the load
       if (!done) {
-        const elapsed = now - start
-        const external = progressRef.current
+        busy = true
+        const elapsed = now - start - pausedFor
+        // [site edit] progress as a function
+        const given = progressRef.current
+        const external = typeof given === "function" ? given() : given
         let target = external === undefined ? omSimulated(elapsed / Math.max(400, durationMs)) : Math.min(1, Math.max(0, external / 100))
         if (rushRef.current) target = 1
         const k = 1 - Math.exp(-dt / (rushRef.current ? 90 : 170))
@@ -920,6 +988,9 @@ export default function OldMastersPreloader({
           if (wordRef.current) wordRef.current.style.setProperty("--om-fill", "102%")
           // [site edit] lift: a stage lifted during the load stays lifted.
           setPhase((p) => (p === "load" ? "unveil" : p))
+        } else if (typeof given === "number" && !rushRef.current && target < 1 && s >= target - 1e-4) {
+          // [site edit] a load held where its given progress stands sleeps until the progress moves (or a rush); one read from a function is read every frame.
+          busy = false
         }
       }
       // the parallax, the spotlight, the nearest figure
@@ -932,6 +1003,14 @@ export default function OldMastersPreloader({
         const sy = 40 + pt.ty * 22
         pt.sx += (sx - pt.sx) * ease
         pt.sy += (sy - pt.sy) * ease
+        // [site edit] thrifty: settled: within a thousandth of a pixel's worth of where it is going, it is there, and the loop can sleep.
+        if (!thriftyRef.current) busy = true
+        else if (Math.abs(pt.tx - pt.x) < 1e-4 && Math.abs(pt.ty - pt.y) < 1e-4 && Math.abs(sx - pt.sx) < 1e-3 && Math.abs(sy - pt.sy) < 1e-3) {
+          pt.x = pt.tx
+          pt.y = pt.ty
+          pt.sx = sx
+          pt.sy = sy
+        } else busy = true
         root.style.setProperty("--om-px", pt.x.toFixed(3))
         root.style.setProperty("--om-py", pt.y.toFixed(3))
         root.style.setProperty("--om-sx", pt.sx.toFixed(2) + "%")
@@ -943,24 +1022,59 @@ export default function OldMastersPreloader({
           figs.forEach((f) => f.setAttribute("data-near", f.getAttribute("data-index") === String(near) ? "true" : "false"))
         }
       }
-      raf = requestAnimationFrame(tick)
+      // [site edit] thrifty: busy
+      if (busy || !thriftyRef.current) raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
+    // [site edit] woken by the pointer, a phase, the progress, a rush or the end of a pause; paused at once.
+    tickCtl.current = {
+      wake: () => {
+        if (raf || pausedRef.current) return
+        const now = performance.now()
+        if (pausedAt >= 0) {
+          pausedFor += now - pausedAt
+          pausedAt = -1
+        }
+        last = now
+        raf = requestAnimationFrame(tick)
+      },
+      pause: () => {
+        if (raf) cancelAnimationFrame(raf)
+        raf = 0
+        if (pausedAt < 0) pausedAt = performance.now()
+      },
+    }
+    return () => {
+      cancelAnimationFrame(raf)
+      tickCtl.current = { wake: () => {}, pause: () => {} }
+    }
   }, [durationMs, minLoadMs])
 
+  // [site edit] the frame loop wakes for a new phase (the nearest figure is the landing's) and a new progress.
+  React.useEffect(() => {
+    tickCtl.current.wake()
+  }, [phase, progress])
+
   // The light: shafts from above and dust in them, on a canvas.
+  // [site edit] thrifty: lightOn: through the load the light stands at opacity 0, so it is drawn from the unveil on.
+  const lightOn = !thrifty || phase !== "load"
   React.useEffect(() => {
     const canvas = lightRef.current
     if (!canvas || (!rays && !dust)) return
     const ctx = canvas.getContext("2d")
     if (!ctx || !size.w || !size.h) return
+    // [site edit] thrifty: lightOn
+    if (!lightOn) return
     const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
-    const dpr = Math.min(1.5, typeof devicePixelRatio === "number" ? devicePixelRatio : 1)
+    // [site edit] lightScale
+    const dpr = lightScale ?? Math.min(1.5, typeof devicePixelRatio === "number" ? devicePixelRatio : 1)
     const w = Math.round(size.w)
     const h = Math.round(size.h)
-    canvas.width = Math.round(w * dpr)
-    canvas.height = Math.round(h * dpr)
+    // [site edit] thrifty: the canvas's store is allocated again only when its size changes (every frame clears it anyway).
+    const cw = Math.round(w * dpr)
+    const ch = Math.round(h * dpr)
+    if (!thrifty || canvas.width !== cw) canvas.width = cw
+    if (!thrifty || canvas.height !== ch) canvas.height = ch
     const rnd = omRng(omHash(wordmark) ^ 0x51ed27)
     const motes = Array.from({ length: dust ? Math.round(Math.min(140, (w * h) / 11000)) : 0 }, () => ({
       x: rnd() * w,
@@ -981,7 +1095,12 @@ export default function OldMastersPreloader({
     const ink = tone === "vellum"
     let raf = 0
     let last = performance.now()
+    // [site edit] paused: under reduced motion it is drawn once, whenever that is.
+    let drawn = false
     const draw = (now: number) => {
+      raf = 0
+      if (pausedRef.current) return
+      drawn = true
       const dt = Math.min(64, now - last) / 1000
       last = now
       const t = now / 1000
@@ -1026,8 +1145,34 @@ export default function OldMastersPreloader({
       if (!reduced) raf = requestAnimationFrame(draw)
     }
     raf = requestAnimationFrame(draw)
-    return () => cancelAnimationFrame(raf)
-  }, [size, rays, dust, pal.glow, pal.accent, tone, wordmark])
+    // [site edit] paused: stopped at once, and on again where it stood.
+    lightCtl.current = {
+      wake: () => {
+        if (raf || pausedRef.current || (reduced && drawn)) return
+        last = performance.now()
+        raf = requestAnimationFrame(draw)
+      },
+      pause: () => {
+        if (raf) cancelAnimationFrame(raf)
+        raf = 0
+      },
+    }
+    return () => {
+      cancelAnimationFrame(raf)
+      lightCtl.current = { wake: () => {}, pause: () => {} }
+    }
+  }, [size, rays, dust, pal.glow, pal.accent, tone, wordmark, lightOn, lightScale, thrifty])
+
+  // [site edit] paused: both frame loops stop, and start again where they stood.
+  React.useEffect(() => {
+    if (paused) {
+      tickCtl.current.pause()
+      lightCtl.current.pause()
+    } else {
+      tickCtl.current.wake()
+      lightCtl.current.wake()
+    }
+  }, [paused])
 
   // Unveil → landing → (with children) exit → done.
   React.useEffect(() => {
@@ -1087,6 +1232,8 @@ export default function OldMastersPreloader({
   const rush = React.useCallback(() => {
     if (!skippable || phaseRef.current !== "load") return
     rushRef.current = true
+    // [site edit] a held load sleeps: wake it.
+    tickCtl.current.wake()
   }, [skippable])
 
   const onKey = (e: React.KeyboardEvent) => {
@@ -1105,12 +1252,16 @@ export default function OldMastersPreloader({
     pt.tx = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width - 0.5) * 2))
     pt.ty = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height - 0.5) * 2))
     pt.inside = true
+    // [site edit] the frame loop sleeps once settled: wake it.
+    tickCtl.current.wake()
   }
 
   const onPointerLeave = () => {
     pointerRef.current.tx = 0
     pointerRef.current.ty = 0
     pointerRef.current.inside = false
+    // [site edit] the frame loop sleeps once settled: wake it.
+    tickCtl.current.wake()
   }
 
   const enter = (e: React.MouseEvent) => {
@@ -1124,12 +1275,14 @@ export default function OldMastersPreloader({
   if (phase === "done") return <>{children}</>
 
   const boxes = cast.map((f) => {
-    const nat = naturals[f.src]
+    // [site edit] width, height
+    const nat = naturals[f.src] ?? (f.width && f.height ? { w: f.width, h: f.height } : undefined)
     const aspect = nat ? nat.w / nat.h : 0.62
     return omFigureBox(f.x, f.y ?? 100, f.h, aspect, size.w, size.h)
   })
   centresRef.current = cast.map((f) => f.x / 100)
-  const backNat = backdrop ? naturals[backdrop] : undefined
+  // [site edit] backdropSize
+  const backNat = backdrop ? (naturals[backdrop] ?? (backdropSize ? { w: backdropSize.width, h: backdropSize.height } : undefined)) : undefined
   const backBox = backdrop ? omCover(backNat?.w ?? 0, backNat?.h ?? 0, size.w, size.h, 0.5, 0.4) : null
   const ringPx = Math.round(Math.max(260, Math.min(760, Math.min(size.w || 900, size.h || 700) * 0.78)))
   const pills = phase === "load" ? (pct >= 50 ? 2 : pct >= 20 ? 1 : 0) : 2
@@ -1195,6 +1348,8 @@ export default function OldMastersPreloader({
       data-instant={instant ? "true" : "false"}
       data-gate={hasChildren && scrollToEnter ? "true" : "false"}
       data-narrow={narrow ? "true" : "false"}
+      // [site edit] paused
+      data-paused={paused ? "true" : undefined}
       onClick={rush}
       onKeyDown={onKey}
       onPointerMove={onPointerMove}
@@ -1202,7 +1357,14 @@ export default function OldMastersPreloader({
       tabIndex={phase === "load" && skippable ? 0 : -1}
       aria-busy={phase === "load"}
     >
-      <style dangerouslySetInnerHTML={{ __html: OM_CSS }} />
+      {/* [site edit] thrifty: one stylesheet for every copy: React hoists it into the head once and keeps it, so a mount or an unmount no longer restyles the document. */}
+      {thrifty ? (
+        <style href="old-masters-preloader" precedence="old-masters-preloader">
+          {OM_CSS + OM_SITE_CSS}
+        </style>
+      ) : (
+        <style dangerouslySetInnerHTML={{ __html: OM_CSS + OM_SITE_CSS }} />
+      )}
       <svg className="om-defs" aria-hidden="true" focusable="false">
         <defs>
           {cast.map((f, i) => {
@@ -1262,7 +1424,8 @@ export default function OldMastersPreloader({
         </svg>
 
         <div className="om-wordlayer">
-          <div className="om-wordclip">
+          {/* [site edit] thrifty: fitted */}
+          <div className="om-wordclip" style={thrifty && !fitted ? { visibility: "hidden" } : undefined}>
             {/* [site edit] wordAs: the element is the page's to choose; "p" names nothing with aria-label (axe: aria-prohibited-attr), so it holds the word as hidden text. */}
             <WordTag ref={wordRef} className="om-word" aria-label={wordAs === "p" ? undefined : wordmark} style={{ "--om-fill": skipIntro ? "102%" : "0%" } as React.CSSProperties}>
               {wordAs === "p" && <span className="om-live" style={{ textTransform: "none" }}>{wordmark}</span>}
