@@ -67,6 +67,26 @@ pointer, the shafts of light and the dust in them, the spotlight on the
 pointer, the moving grain, the stars twinkling. What he hated was the
 curtain, never the component's light.
 
+On 2026-12-01, on his phone: "VERY GLITCHY AND SLOW our website". So the
+page was made light without changing anything he sees (the same look, the
+same words, the component's animation whole): nothing works where it can't
+be seen, and nothing heavy comes before it is needed (below, **Speed**). An
+Old Masters stage off screen holds still where it stands and plays on from
+there; its frame loop sleeps once the pointer has settled; its light is
+drawn from the unveil on (it stands at nothing through the load), on a
+canvas of three quarters of a pixel under its blur; a stage mounts early
+and unmounts late, so a scroll at its edge never puts it up again. The
+pieces below the first screen mount in their own time (as they come near,
+on the first Tab, or one after another once the page has settled), not all
+as the page hydrates. The globe re-points its lines as it turns instead of
+drawing them anew; Act I's scale runs on the browser's own scroll
+timeline; an entrance waiting below the screen is its first frame in its
+own style, with no layer, until it plays; the rank's sheen rests still
+between crossings; the footer's glass is drawn only where it shows; and
+the pictures are the size they are drawn at. What would change what he
+sees (the light at 30 fps, the globe coarser or slower, lossy plates)
+waits for his word.
+
 ## Rules
 
 - **Never push, merge or force-push `main`.** It auto-deploys production on
@@ -87,7 +107,11 @@ curtain, never the component's light.
   in `src/components/ui/`, configured by props and by descendant classes from
   outside. Edit inside one only where it cannot work otherwise, keep the
   edit minimal, mark it `// [lab edit]` (from the lab) or `// [site edit]`,
-  and keep the published default when the new prop is not passed. The page's
+  and keep the published default when the new prop is not passed. An edit
+  that only stops work nobody can see (a loop asleep once nothing moves, a
+  canvas drawn only while it shows, a store allocated once per size, a
+  stylesheet shared by every copy, a result cached) needs no prop: what the
+  component shows and does stays as published (**Speed**, below). The page's
   own code (the glue) is `src/components/stage/`.
 - **No two names that differ only by case in one directory** (`Button.tsx`
   and `button.tsx`): Roman works on macOS, whose filesystem ignores case.
@@ -111,11 +135,21 @@ curtain, never the component's light.
   painting opens on its landing, so it has no unveil, and its flood,
   vignette and grain are the hero's own, there before it lands); where
   they pass under words, keep the words AA (a dark halo, the word in front
-  of the sheen), never by taking the light away. The page's own wash is a print's flood welling up from
+  of the sheen), never by taking the light away. A stage holding still
+  while it is off screen (the component's `paused`) is not the light
+  switched off: nobody can see it, and it plays on where it stood. Nor is
+  making it lighter to run, while it looks the same (**Speed**, below). The page's own wash is a print's flood welling up from
   the floor (the hero's ground, the 404's), a soft glow behind a thing, or
   a tone (Act I's leaves' heads, the footer's glass). Act IV's glory, fine
   gold rays round the laurel, still, is an emblem struck in gold, not a
   light.
+- **Fast, and the same** (Roman, 2026-12-01, above). Speed work stops only
+  what can't be seen (off screen, at opacity 0, hidden, settled), loads a
+  piece as it comes near, and draws a blurred thing at the pixels its blur
+  leaves; it never switches off, slows, coarsens or shifts what is seen
+  (the stages' animation, the globe's turn, the light's frame rate, a
+  picture's quality, a layout). Anything that would show is listed for
+  Roman instead, and done only on his word.
 
 ## The look: the Imperial Stage
 
@@ -222,8 +256,9 @@ curtain, never the component's light.
   names its channel), the world in gold on a globe of the wash (a horizon
   on a phone) and the message box on the ground, no panel; the footer, a
   colophon with a soft tone of the wash in it, on the fluted glass,
-  softened, from lg (below lg no glass: in a phone's column its flutes
-  stood as upright folds lit from below, a curtain): his monogram, his
+  softened, from lg (below lg no glass, nor its shader: in a phone's column
+  its flutes stood as upright folds lit from below, a curtain; from lg it is
+  drawn once the footer comes within a screen): his monogram, his
   manifesto, the links, and a line in Cinzel (no giant wordmark: his name
   stands full-width in the intro and the hero already).
 - **Motion, on a phone as on desktop**, each section its own; every
@@ -241,7 +276,8 @@ curtain, never the component's light.
   word fills,
   surging and stalling, the flood opens as its
   circle under the flash and the sheen, the statue rises and the backdrop
-  surfaces, and it lives on its landing (its light only while on screen);
+  surfaces, and it lives on its landing (only while on screen: off screen
+  it holds still where it stands, and plays on from there);
   an inscription rises line by line (Praxis's XVIII struck in) and the Alongside
   Brain's chain pulses down its steps while on screen (with a Pause); Act
   III's years rise out of their baselines, their words after; Act IV's rank
@@ -253,7 +289,11 @@ curtain, never the component's light.
   scrolls there while the stage lifts, `data-intro` still on `<html>`) is
   let go whole, as what is on screen as the page starts; and a page
   printed or saved as a PDF is whole: `reveal.ts` finishes every entrance
-  still waiting (`beforeprint`).
+  still waiting (`beforeprint`). An entrance waiting below the screen is
+  its first frame set as its element's own style (`held.ts`, `data-held`),
+  not an animation paused there (which kept a compositor layer, and gave
+  everything overlapping it a layer too); the animation is made as it
+  plays, from that same frame.
 - **Act I's stack** (`work.tsx`, StackingCards configured from outside, the
   variants in `globals.css`): `stack-phone` and `stack` for a phone held
   upright and tall enough (375 to 767 wide from 34rem tall, narrower from
@@ -268,7 +308,15 @@ curtain, never the component's light.
   the step a covered leaf shows, so no site's white header peeks out as a
   pale strip; the same at the wide stack's 12px steps);
   flat, each folio below the screen rises into view once. A link's focus
-  brings its folio to the front.
+  brings its folio to the front. Where the browser has view timelines
+  (Chrome, Safari 26), the stack's scale is the browser's own
+  (StackingCards' `native`, a `[site edit]`): the same scale over the same
+  stretch of scroll, on a view timeline of the stack, with no script on any
+  scroll frame; elsewhere motion's `useScroll` runs it as published. The
+  flat list and reduced motion hold `scale` at none as they hold motion's
+  transform. Each plate is its record's screenshot drawn as the
+  near-lossless WebP beside it (`files.ts` `plateOf`: the same 1280x800, to
+  within 2 in 255, a third lighter); the records keep the PNGs.
 
 ## Commands
 
@@ -300,7 +348,11 @@ tsconfig is `tests/tsconfig.json`: the root one plus a stub for
 server-only modules and call a route handler in Node.
 `@playwright/test` is pinned to 1.56.1 (chromium-1194); where those browsers
 are installed, set `PLAYWRIGHT_BROWSERS_PATH` (e.g. `/opt/pw-browsers`)
-instead of running `playwright install`. Wait on elements, never
+instead of running `playwright install`; where another Chromium is
+installed and not chromium-1194, `E2E_CHROMIUM=<its binary>` (e.g.
+`/opt/pw-browsers/chromium`) runs every project on it. `gotoHome`
+(`tests/helpers.ts`) waits for every lazy part, which now mount in their
+own time (**Speed**), so it takes a few seconds longer. Wait on elements, never
 `networkidle` (the marquee and the globe never stop). The axe
 baseline `tests/a11y-baseline.json` is empty and stays empty: fix the page.
 The smoke suite fails on any Content-Security-Policy report (the header is
@@ -308,13 +360,13 @@ report-only; `next.config.ts` says what each source is for).
 
 | Spec | Covers |
 |---|---|
-| `smoke` | Every route and head file, the redirects, a clean console, no request off-origin, the CSP, the server HTML (the JSON-LD Person and its award, the `<noscript>` summary, the rank in llms.txt), the page without WebGL, the hero (the Roman print: no curtain, its only canvas the painting's 2D light canvas, none without WebGL; the name, his words and both ways in from the records; the first screen holding the name, his words, both ways in and his head at 390x844, 375x667 and 1440x900; the name AA where it meets the statue with the light at its brightest: the print behind its letters, without their halo, 3:1 or more), the hero's painting (aria-hidden, inert, nothing to focus, Hercules and the David, the name the largest paint; once landed the intro's living landing: its light and spotlight up, he breathes, the grain flickers, the light draws and moves, only while the hero is on screen; on the desktop the spotlight and the figure follow the pointer and come back to rest when it leaves the hero; still under reduced motion, its light drawn once; never without WebGL or for a browser that saves data; its chunk failing leaves the page as it is), the act headers (the numeral alone and large in Cinzel, no rule; the entrance held below the screen and let go whole, never below full when the page lands on one, nothing held under reduced motion; printed as a PDF, nothing held) |
-| `work` | Act I: the phone stack at nine phone sizes from 340x640 to 430x932 (each folio min(528, height − 90) tall and whole, its link clear of the foot, its plate between 112px and 16:10, pinned at 64 + min(i, 3) × 6, the last on screen once stacked), flat at 320x568, in landscape, on a tablet and under reduced motion (each folio below the screen rising once, none on screen ever hidden, none rising in a stack), a link's focus bringing its folio to the front, the wide stack's offsets and no scale under reduced motion, no frames (no border, rule, rivet, tablet or dashed box), the number as type, the link a text link, the status in italic, 12px and up, nothing shifting |
+| `smoke` | Every route and head file, the redirects, a clean console, no request off-origin, the CSP, the server HTML (the JSON-LD Person and its award, the `<noscript>` summary, the rank in llms.txt), the page without WebGL, the hero (the Roman print: no curtain, its only canvas the painting's 2D light canvas, none without WebGL; the name, his words and both ways in from the records; the first screen holding the name, his words, both ways in and his head at 390x844, 375x667 and 1440x900; the name AA where it meets the statue with the light at its brightest: the print behind its letters, without their halo, 3:1 or more), the hero's painting (aria-hidden, inert, nothing to focus, Hercules and the David, the name the largest paint; once landed the intro's living landing: its light and spotlight up, he breathes, the grain flickers, the light draws and moves, only while the hero is on screen: just off screen it is paused, nothing moving and its light still, and a return finds the same painting playing on, while more than a screen away it is gone; its frame loop writes no parallax at rest; an address bar coming and going never mounts it again; on the desktop the spotlight and the figure follow the pointer and come back to rest when it leaves the hero; still under reduced motion, its light drawn once; never without WebGL or for a browser that saves data; its chunk failing leaves the page as it is), the act headers (the numeral alone and large in Cinzel, no rule; the entrance held below the screen and let go whole, never below full when the page lands on one, nothing held under reduced motion; printed as a PDF, nothing held; what waits is held by its own style, `data-held`, never an animation paused at its start), the lazy parts (none mounted as the page hydrates: each 2.4 s or more after load, one after another in page order; the first Tab brings them all; a link to `#contact` mounts those near where it lands without waiting their turn) |
+| `work` | Act I: the phone stack at nine phone sizes from 340x640 to 430x932 (each folio min(528, height − 90) tall and whole, its link clear of the foot, its plate between 112px and 16:10, pinned at 64 + min(i, 3) × 6, the last on screen once stacked), flat at 320x568, in landscape, on a tablet and under reduced motion (each folio below the screen rising once, none on screen ever hidden, none rising in a stack), a link's focus bringing its folio to the front, the wide stack's offsets and no scale under reduced motion, stacking, the scale the browser's own (on its view timeline, at every point of the stack, no script writing it), no frames (no border, rule, rivet, tablet or dashed box), the number as type, the link a text link, the status in italic, 12px and up, nothing shifting; the lighter files (each plate its record's screenshot as WebP, at its size; About's portrait the 512-wide copy) |
 | `a11y` | axe, any impact, on `/`, on `/` again after a reader's scroll once every entrance has played (nothing left below full), `/resume`, the 404 and the message box's sent and failure panels |
 | `keyboard-walk` | Every Tab stop visible, named, ringed, on screen, not under the top bar: the top bar's sections, "See the work" then "Get in touch", every folio's link, every product's preview, link and Pause (the Alongside Brain's pulse's too), About's links, Contact's channels, the frieze's Pause on desktop (none on a phone) and the message box's panels |
-| `intro` | The Roman intro: shows on a first visit, not again within 12 hours, again after them, with `?intro`, never with a hash, under reduced motion or without scripts; the page comes back at once if the stage's code fails, and at the 8 s fail-safe if it never arrives (and it never shows late); the count in Roman numerals; Skip (focus stays inside); the landing's words from the records; Enter (from the unveil on), Escape (straight to the exit), ArrowDown, PageDown, End, a wheel or swipe during the load and a nav link each lift it onto the page (focus on main, or the section; the page scrolls; the hero's words set in after the lift; the section a nav link lands on never drawn below full once the stage has gone); the component's animation, played: the load (the word filling as the count climbs, the rule drawing in, the stars out and twinkling, the counts in their outlined pills, ENTER outlined, the hint's line falling, nothing under 12px), the unveil (the flash and the sheen running, the flood opening as its circle, eased open, never closing, to the whole stage; the figures rising) and the living landing (the light canvas shown, drawn and moving, the spotlight up and following the pointer, the figures breathing, the grain moving); its words AA over the light at its brightest (every shaft at its peak, the spotlight under each label) and through the unveil (the sheen and the flash held at each 50 ms; the word 3:1 or more as the sheen crosses it); on a phone held sideways ENTER takes the tap; Tab stays inside and every stop shows, ringed; axe during the load and at the landing; a clean console, no CSP report, nothing off-origin; nothing off screen and no overlapping pills from 320 to 1920 |
-| `products` | Act II: each product's title card (its own words, aria-hidden, nothing to focus, images from this origin, mounting in view and unmounting after, nothing below moving, none of the intro's ring, count, barcode or plate, no pills or rules, the component's light canvas, spotlight, flash, sheen and stars present, the flood opened as its circle, the veil at its top and foot, the eyebrow 12px and up, the four words on one scale within 1.4x; the longest title scrolled in at 700 px a second: mounted before it comes on screen, its word begun, its load held at nothing until it has arrived and every letter is in, then the load (the word seen filling for a second or more, never going back), the unveil (the circle seen widening, the flash and the sheen running) and the landing: on a phone within 3 s to the unveil and 6.5 s to the landing, on a wide screen, which the test browser paints at a few frames a second, only required to land; mounted again before it comes back on screen from above; a landed card's light running while on screen and holding still once it is off screen; its words AA through the light (the unveil stepped every 50 ms: the word 3:1 or more, halo kept, the eyebrow and the number 4.5:1; at the landing, every shaft at its peak and the spotlight on each, the eyebrow, the number and the tagline 4.5:1); under reduced motion the still landing at once, nothing looping, its light drawn once), the row not repeating it (its name, tagline, number and status for screen readers only), Roman's order, each public product's real screenshots loading (`naturalWidth`) with alt text naming the site, its browser and phone together at every width (the phone over the browser's lower corner on a phone), the preview playing only while most of it is in view (also when it arrives in view as it mounts), back to the top after leaving, its two shots on one loop, holding still on hover, focus and Pause, the private products' inscriptions (their descriptions' words only, a desk without its own line, a chain with the product's, the stated links listed for screen readers in reading order, no images, lines or edges; rising line by line as they arrive, the count struck in, whole when they arrive on screen; the chain's pulse running only on screen, passing down it and stopping on Pause), nothing below moving when the previews land, no sideways scroll and every inscription inside its block from 320 to 1920 wide, and nothing moving under reduced motion |
-| `credentials` | Act IV's rank: its words from the record in reading order, none a heading (the act's one heading is its h2), no level pill and no rule, before and above the seals; the drawings silent, nothing to focus, no link, the laurel in its gold; the entrance held until it is in view, then letting go, the sheen running only on screen, the rays still; no entrance when the page lands on it (`/#credentials`: no word ever drawn below full); still and whole under reduced motion and without scripts; no sideways scroll, its words on screen, clear of the header and above the seals from 320 to 1920. The frieze: on a phone a still inscription of all eight in order (no marquee, no Pause, held until in view), from md one slow row with no rules, band or discs, the laurel alone in gold and an unboxed 44px Pause that says "Pause", two to a row and still under reduced motion; its placeholder the height it lands at from 320 to 1920 |
+| `intro` | The Roman intro: shows on a first visit, not again within 12 hours, again after them, with `?intro`, never with a hash, under reduced motion or without scripts; the page comes back at once if the stage's code fails, and at the 8 s fail-safe if it never arrives (and it never shows late); the count in Roman numerals; Skip (focus stays inside); the landing's words from the records; Enter (from the unveil on), Escape (straight to the exit), ArrowDown, PageDown, End, a wheel or swipe during the load and a nav link each lift it onto the page (focus on main, or the section; the page scrolls; the hero's words set in after the lift; the section a nav link lands on never drawn below full once the stage has gone); the component's animation, played: the load (the light at opacity 0 and nothing drawn on it, the word filling as the count climbs, the rule drawing in, the stars out and twinkling, the counts in their outlined pills, ENTER outlined, the hint's line falling, nothing under 12px), the unveil (the flash and the sheen running, the flood opening as its circle, eased open, never closing, to the whole stage; the figures rising) and the living landing (the light canvas shown, drawn and moving, the spotlight up and following the pointer, the figures breathing, the grain moving); its words AA over the light at its brightest (every shaft at its peak, the spotlight under each label) and through the unveil (the sheen and the flash held at each 50 ms; the word 3:1 or more as the sheen crosses it); on a phone held sideways ENTER takes the tap; Tab stays inside and every stop shows, ringed; axe during the load and at the landing; a clean console, no CSP report, nothing off-origin; nothing off screen and no overlapping pills from 320 to 1920 |
+| `products` | Act II: each product's title card (its own words, aria-hidden, nothing to focus, images from this origin, mounting in view and unmounting after, nothing below moving, none of the intro's ring, count, barcode or plate, no pills or rules, the component's light canvas, spotlight, flash, sheen and stars present, the flood opened as its circle, the veil at its top and foot, the eyebrow 12px and up, the four words on one scale within 1.4x; the longest title scrolled in at 700 px a second: mounted before it comes on screen, its word begun, its load held at nothing until it has arrived and every letter is in, then the load (the word seen filling for a second or more, never going back), the unveil (the circle seen widening, the flash and the sheen running) and the landing: on a phone within 3 s to the unveil and 6.5 s to the landing, on a wide screen, which the test browser paints at a few frames a second, only required to land; mounted again before it comes back on screen from above; a landed card's light running while on screen and holding still once it is off screen; a card mounted off screen paused, no loop running; never taken down and put up again at the edge of its window, nor by an address bar; its words AA through the light (the unveil stepped every 50 ms: the word 3:1 or more, halo kept, the eyebrow and the number 4.5:1; at the landing, every shaft at its peak and the spotlight on each, the eyebrow, the number and the tagline 4.5:1); under reduced motion the still landing at once, nothing looping, its light drawn once), the row not repeating it (its name, tagline, number and status for screen readers only), Roman's order, each public product's real screenshots loading (`naturalWidth`) with alt text naming the site, its browser and phone together at every width (the phone over the browser's lower corner on a phone), the preview playing only while most of it is in view (also when it arrives in view as it mounts), back to the top after leaving, its two shots on one loop, holding still on hover, focus and Pause, the private products' inscriptions (their descriptions' words only, a desk without its own line, a chain with the product's, the stated links listed for screen readers in reading order, no images, lines or edges; rising line by line as they arrive, the count struck in, whole when they arrive on screen; the chain's pulse running only on screen, passing down it and stopping on Pause), nothing below moving when the previews land, no sideways scroll and every inscription inside its block from 320 to 1920 wide, and nothing moving under reduced motion |
+| `credentials` | Act IV's rank: its words from the record in reading order, none a heading (the act's one heading is its h2), no level pill and no rule, before and above the seals; the drawings silent, nothing to focus, no link, the laurel in its gold; the entrance held until it is in view, then letting go (held by its own style, `data-held`, no animation made until then), the sheen crossing the name and coming round, resting still between crossings, and holding still off screen wherever it was, the rays still; no entrance when the page lands on it (`/#credentials`: no word ever drawn below full); still and whole under reduced motion and without scripts; no sideways scroll, its words on screen, clear of the header and above the seals from 320 to 1920. The frieze: on a phone a still inscription of all eight in order (no marquee, no Pause, held until in view), from md one slow row with no rules, band or discs, the laurel alone in gold and an unboxed 44px Pause that says "Pause", two to a row and still under reduced motion; its placeholder the height it lands at from 320 to 1920 |
 | `contact-ui` | The suggestion, the undo window, the POST (intercepted), the sent panel (with and without a receipt), Send another, the failure panel, Try again, Edit message, Copy email, the 429 panel, the quote (Cormorant between drawn marks, no frame), each panel's one filled button and text links, 16px text on phones (landscape too); the card: no panel round the box, field edges 3:1 and more, Send the one filled button, the channels as addresses alone (no label, no icon tile), 44px, one heading on a phone ("Get in touch" for screen readers only) |
 | `contact-api` | The `/api/contact` contract with no Resend key: 400s, the honeypot, 502 when nothing delivered, 200 `delivered: ['forms']` with `receipt: false`, 429 |
 | `contact-email` | The email to Roman and the visitor's receipt (content, escaping, plain text, layout at 600 and 375 with long names and addresses), the first-name rule, `oneLine`, when receipts are on, and the route in Node with `fetch` faked: what it hands Resend, the receipt's headers, its per-address limit, no receipt without the email |
@@ -353,11 +405,11 @@ move only in a commit that says why.
 | The résumé's private data (server only) | `src/lib/resume-data.ts` |
 | Head and JSON-LD | `src/lib/seo.ts` (`pageMetadata`), `src/lib/structured-data.ts` |
 | API settings (server only) | `src/lib/env.ts`; routes never read `process.env` directly |
-| The page: sections, top bar, message box | `src/components/stage/` (`look.ts`: the palette's CSS variables, the button, the text link, the focus ring, the 404's flood and the header type, which the 404 and error pages share; `section-header.tsx`: every act's header, and `reveal.ts` its entrance; `stage.tsx`: the hero (its print's ground, the name, his words) and the sections' shells, with the lazy blocks' placeholders; `top-bar.tsx`; `work.tsx`: Act I's folios and their stack; `interpunct.ts`: the words-between-points line (Act I's tags, a product's stack); `experience.tsx`: Act III; the glue that loads after the page with what it configures: `about.tsx`, `contact.tsx` around `contact-card.tsx` (the contact card with the message box, `composer.tsx`), `footer.tsx`, `experience-road.tsx` (Act III's Lifeline: the road, and a phone's list of years), `frieze.tsx` (Act IV's seals: the row, and a phone's inscription)) |
+| The page: sections, top bar, message box | `src/components/stage/` (`look.ts`: the palette's CSS variables, the button, the text link, the focus ring, the 404's flood and the header type, which the 404 and error pages share; `section-header.tsx`: every act's header, and `reveal.ts` its entrance; `held.ts`: an entrance waiting below the screen, held at its first frame by its own style; `stage.tsx`: the hero (its print's ground, the name, his words) and the sections' shells, with the lazy blocks' placeholders; `soon.tsx`: when each lazy part mounts; `files.ts`: the lighter files the page draws in place of the records' own (Act I's plates as WebP, About's portrait at 512 wide); `top-bar.tsx`; `work.tsx`: Act I's folios and their stack; `interpunct.ts`: the words-between-points line (Act I's tags, a product's stack); `experience.tsx`: Act III; the glue that loads after the page with what it configures: `about.tsx`, `contact.tsx` around `contact-card.tsx` (the contact card with the message box, `composer.tsx`), `footer.tsx`, `experience-road.tsx` (Act III's Lifeline: the road, and a phone's list of years), `frieze.tsx` (Act IV's seals: the row, and a phone's inscription)) |
 | Act II, his products: the rows, then the previews that load after the page (a public product's browser and phone, a private one's inscription), and the sizes both share | `src/components/stage/products.tsx`, `product-previews.tsx`, `preview-box.ts` |
 | The products' screenshots (WebP, desktop at 1280 wide, phone at 390 wide saved at 1.5x) and the script that takes them | `public/images/products/`, `scripts/capture-products.mjs` |
 | The contact emails (to Roman, and the visitor's receipt), server only | `src/lib/contact-email.ts`; the first-name rule they share with the message box is `src/lib/first-name.ts` |
-| The Roman intro: the gate (`intro.tsx`, `intro-gate.ts`), the stage (`intro-stage.tsx`), the cast (`cast.ts`); the palette (`imperial.ts`) and the faces (`roman-type.ts`), which the whole page uses | `src/components/stage/` |
+| The Roman intro: the gate (`intro.tsx`, `intro-gate.ts`), the stage (`intro-stage.tsx`), the cast (`cast.ts`); the palette (`imperial.ts`) and the faces (`roman-type.ts`), which the whole page uses; what all three Old Masters stages hand the component besides their words (`stage-cast.ts`: each photograph's size, the light's `LIGHT_SCALE`), loaded only with the stages | `src/components/stage/` |
 | The products' title cards | `src/components/stage/product-stage.tsx` (the box, and when it plays), `product-stage-card.tsx` (the stage) |
 | Act IV: the rank, then the seals | `src/components/stage/rank-honour.tsx` (designali-in/award configured, the platform's line, the glory and the entrance; the laurel's golds are `GILT` in `imperial.ts`), `src/components/ui/award.tsx` (the component), `credentials.tsx` (the act), `frieze.tsx` (the seals, loaded after the page) |
 | The hero's painting | `src/components/stage/hero-painting.tsx` (the box, and when it plays), `hero-painting-stage.tsx` (the stage: Hercules placed from where the hero's words are); the print's ground, the name and his words are `stage.tsx`'s |
@@ -374,7 +426,79 @@ false`), each with the glue that configures it (its class strings and
 logic, in its own module), behind blocks of their own height, so the first
 screen is light and nothing moves when they land; the sections, their ids
 and headers are the page's own HTML, and the `<noscript>` summary covers
-visitors without scripts.
+visitors without scripts. Each mounts in its own time (`soon.tsx`), not
+all as the page hydrates (on a phone that was one frame of half a second
+while the hero opened): as its place comes within two screens, either way
+(so a link to `#contact` lands on a section whose card is already
+mounting); all of them on the first Tab, so the keyboard's walk never
+skips one; all of them as the page prints; and otherwise one after
+another, in page order, each in an idle moment once the last is on the
+page, starting 2.5 s after the page has loaded and the intro has gone (so
+the hero's painting arrives and rises first). Its chunk is fetched first
+and the part mounts as a transition, so its block holds the place until
+it can show.
+
+### Speed
+
+Roman, 2026-12-01: "VERY GLITCHY AND SLOW our website". What the page
+does about it, none of it seen (the rule **Fast, and the same**):
+
+- The Old Masters stages (the intro, the hero's painting, the title
+  cards). The component's `[site edit]`s: `paused` (both frame loops stop
+  and every CSS animation on the stage holds, `data-paused`, matched
+  against the component's animated classes alone; the load's clock stops
+  with them; all of it plays on where it stood); `lightScale` (the light
+  canvas's pixels per CSS pixel, published `min(1.5, dpr)`; every stage
+  passes `LIGHT_SCALE`, 0.75, from `stage-cast.ts`: under its 4px blur the
+  light on screen is the same to 3 levels in 255, and not less, as a
+  phone's title card would then fall under WebKit's minimum area for a
+  canvas drawn on the GPU); `progress` as a function (read each frame, so
+  the intro and the cards step their load, every 80 ms, without rendering
+  the stage again); a figure's `width` and `height` and the `backdropSize`
+  (a photograph whose size is known is placed at once, not loaded first to
+  be measured; `stage-cast.ts` `sizeOf` reads them from `cast.ts`, the
+  cards' backdrops from their preview's `desktop`). And, with no prop, as
+  they change nothing it shows: the frame loop sleeps once the load is
+  done and the pointer's ease has settled (no parallax written at rest),
+  woken by the pointer, a phase, the progress, a rush and unpausing; the
+  light is drawn from the unveil on (it stands at opacity 0 through the
+  load); its canvas is allocated again only when its size changes; one
+  stylesheet for every copy (`<style href precedence>`, which React hoists
+  once and keeps, so a mount or unmount no longer restyles the document);
+  the grain painted once per seed.
+- The hero's painting is paused while the hero is off screen (its grain's
+  flicker too), unmounted only once the hero is more than a screen away,
+  and mounted again within half a screen (`hero-painting.tsx`, NEAR and
+  FAR). A title card mounts where it did (three quarters of a screen
+  above, a screen and a half below), unmounts only beyond a screen above
+  and two below, and is paused while it is mounted and off screen
+  (`product-stage.tsx`, `product-stage-card.tsx`), so at most the cards on
+  screen run. One edge observer at a time for each; an address bar coming
+  and going never mounts one again.
+- The lazy parts mount in their own time (above).
+- The globe (`contact-with-globe.tsx`, a `[site edit]`): its paths are
+  made once, and as it turns only their `d` is set again (and their
+  `visibility` when it changes); a country more than 1° past the horizon is
+  skipped (d3 clips it to the same empty path); any other change builds
+  them anew as published; the hover listeners only for the `solid`
+  variant, the only one they act on.
+- The footer's fluted glass (footer-section-5's `glass`, a `[site edit]`,
+  published: always): not drawn below lg, where it is hidden, and from lg
+  only once the footer comes within a screen (a shader compiled under the
+  hero made Chrome take the repainted painting for the page's largest
+  paint, in the name's place).
+- Act I's scale on the browser's view timeline (above); an entrance
+  waiting below the screen held by its own style (`held.ts`, above); the
+  rank's sheen paused while it rests between crossings, playing on in step
+  for the next.
+- Images: Act I's plates as near-lossless WebP, About's portrait at 512
+  wide (`files.ts`; `work.spec` checks each file and its size).
+
+For Roman, as they would show: the light at 30 frames a second; the globe
+at a lower precision or 30 frames a second (it still takes a phone's main
+thread while Contact is on screen); the plates as lossy WebP (a tenth of
+the bytes, with artefacts at 1:1 on two of them); fewer blended layers on
+the stages, or a still grain on phones.
 
 ### Act II, his products
 
@@ -447,8 +571,11 @@ xl it stands beside the act's header, below xl between the header and the
 frieze. It plays once, when a third of it is in view: the glory, the laurel
 growing up from its stems to the crown, the words one after another, then
 a sheen across the name (Web Animations, each letting go when done); after
-that the sheen comes round every 7 s, only while it is on screen, and the
-rays hold still. If any of it is on screen as the
+that the sheen comes round every 7 s, only while it is on screen (between
+crossings, parked off the letters, its loop is paused, and plays on in
+step for the next), and the rays hold still. Off screen its entrance
+waits at its first frame by its own style (`held.ts`), with no animation
+made. If any of it is on screen as the
 page starts (`/#credentials`, the `/credentials` redirect, the intro's
 nav, a restored scroll), there is no entrance. The server's HTML is the
 finished honour, so without scripts and under reduced motion it stands
@@ -458,12 +585,17 @@ whole and still. No date, badge count or profile link was given:
 ### The Roman intro, the hero's print, and the title cards
 
 kedhareswer/old-masters-preloader (`src/components/ui/old-masters-preloader.tsx`),
-as published plus four `[site edit]`s, each keeping the published behaviour
+as published plus these `[site edit]`s, each keeping the published behaviour
 when its prop is absent: `fonts` (the site's own faces, waited for, the word
 re-fitted when they land; CSP allows no font from elsewhere), `wordAs` (the
 word's element: the page has its h1, so every stage uses a `p`), `formatCount`
-(Roman numerals) and `lift` (lift the stage off from any phase, re-applied on
-every phase change while asked for, so a timer can't set the landing back).
+(Roman numerals), `lift` (lift the stage off from any phase, re-applied on
+every phase change while asked for, so a timer can't set the landing back),
+and for speed `paused`, `lightScale`, `progress` as a function, a figure's
+`width` and `height` and `backdropSize`; plus the speed edits that need no
+prop, as they change nothing it shows (a loop that sleeps at rest, the
+light drawn from the unveil, its canvas allocated once per size, one shared
+stylesheet, the grain painted once per seed). All of them: **Speed**, above.
 
 - When: on `/` only, at most once in 12 hours per browser (localStorage
   `rk:intro`), never with a hash in the address, under reduced motion or
@@ -544,14 +676,18 @@ with marble from its foot over about a second and a half (the component's
 own surge and stall, run on the card's clock) and the unveil follows: the
 flood opens as its circle under the flash and the sheen, the statue rises
 and the backdrop surfaces; and it lives on its landing about five seconds
-after it arrived: the shafts and the dust (only while the card is on
-screen), the spotlight on the pointer, the statue's bob and parallax, the
-moving grain. The sheen fades out above the top third and passes behind
+after it arrived: the shafts and the dust, the spotlight on the pointer,
+the statue's bob and parallax, the moving grain, the stars, all of it
+only while the card is on screen (mounted off screen, ahead or just left,
+it is `paused`: it holds still where it stands, and plays on from there
+once back; its outline still draws ahead of it, so it arrives drawn). The sheen fades out above the top third and passes behind
 the word, and the eyebrow and the number keep a dark halo, so the words
 stay AA through the light. Under reduced motion it opens on the
 component's still landing, shown once its photographs are placed. It is
 aria-hidden with nothing to focus (the row below keeps
-the heading and the link); it unmounts once it is that far off the screen; its box
+the heading and the link); it unmounts only once it is further off than
+that (a screen above, two below), so a scroll back and forth at the edge
+never takes it down and puts it up again; its box
 has a fixed height (30rem on a phone), so nothing below moves.
 
 The hero is a page of the same print (Roman, 2026-10-31: "the hero can
@@ -599,7 +735,11 @@ the intro's landing (Apollo on a phone; both statues wider) nor the first
 title card (Apollo). It is aria-hidden and inert; it loads after the page
 (once idle, next/dynamic); it waits while the intro is up and rises from
 below once the intro has gone (only a fade under reduced motion, and on a
-return to the hero); it unmounts when the hero leaves the screen. It never
+return from far away); while the hero is off screen it is `paused` (its
+light, its loop, its CSS animations and the grain's flicker hold where
+they are, and play on from there on a return); it unmounts only once the
+hero is more than a screen away, and mounts again as it comes within half
+a screen. It never
 comes for a browser that asks to save data or reports 2G (the intro's own
 test, `savesData()` in `intro-gate.ts`), nor without WebGL, where a
 full-screen blended print beneath the page, its light drawn anew every
