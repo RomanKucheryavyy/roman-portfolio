@@ -521,6 +521,20 @@ test.describe('the lazy parts', () => {
     expect(order, 'in page order').toEqual(names)
   })
 
+  test('a part waits its turn while the reader is scrolling, and takes it once they are still', async ({ page }) => {
+    await timeParts(page)
+    await page.goto('/')
+    await page.waitForFunction(() => document.readyState === 'complete')
+    // A reader nudging the hero up and down for 5 s after load (past the 2.5 s settle).
+    const until = Date.now() + 5000
+    while (Date.now() < until) {
+      await page.evaluate(() => window.scrollTo(0, window.scrollY ? 0 : 4))
+      await page.waitForTimeout(100)
+    }
+    expect(Object.keys((await read(page)).seen), 'mounted while the reader scrolled').toEqual([])
+    await expect.poll(async () => Object.keys((await read(page)).seen).length, { timeout: 30_000 }).toBe(Object.keys(PARTS).length)
+  })
+
   test("from lg the footer's glass comes after the reader's first input, before they reach it, and never before", async ({ page }) => {
     test.skip(project() !== 'desktop', 'drawn from lg, in WebGL')
     await timeParts(page)
@@ -542,6 +556,65 @@ test.describe('the lazy parts', () => {
     await page.keyboard.press('Tab')
     for (const name of ['road', 'frieze', 'about', 'contact', 'footer'] as const) await expect(page.locator(PARTS[name]).first(), name).toBeAttached({ timeout: 15_000 })
     expect(await page.locator(PARTS.previews).count(), 'the previews, held back').toBe(0)
+  })
+
+  test("their code is asked for as the page hydrates, not on each part's turn", async ({ page }) => {
+    await timeParts(page)
+    await page.goto('/')
+    await expect.poll(async () => Object.keys((await read(page)).seen).length, { timeout: 30_000 }).toBe(Object.keys(PARTS).length)
+    // By the time the first part mounts on its turn (seconds after the page
+    // has loaded), every script the page will want has long been asked for.
+    const after = await page.evaluate(() => {
+      const seen = (window as unknown as { seen: Record<string, number> }).seen
+      const first = Math.min(...Object.values(seen))
+      return performance
+        .getEntriesByType('resource')
+        .filter((e) => (e as PerformanceResourceTiming).initiatorType === 'script' && e.startTime > first)
+        .map((e) => e.name.replace(/^.*\//, ''))
+    })
+    expect(after, "scripts asked for on a part's turn").toEqual([])
+  })
+
+  test('a reader flinging down the page early on a slow phone network never meets an empty place', async ({ page }) => {
+    test.skip(project() !== 'mobile', 'a phone, on a phone network')
+    test.setTimeout(90_000)
+    // Each part's place, and the time it stood on screen empty.
+    await page.addInitScript((parts) => {
+      const w = window as unknown as { empty: Record<string, number> }
+      w.empty = {}
+      let last = performance.now()
+      const loop = (now: number) => {
+        const dt = now - last
+        last = now
+        for (const [name, sel] of Object.entries(parts)) {
+          if (name === 'previews' || document.querySelector(sel)) continue
+          // The place: the section's last block, a block of the part's height.
+          const place = name === 'footer' ? document.querySelector('main + div') : document.querySelector(`#${{ road: 'experience', frieze: 'credentials', about: 'about', contact: 'contact' }[name]} > :last-child`)
+          const r = place?.getBoundingClientRect()
+          if (r && r.height > 0 && r.bottom > 0 && r.top < innerHeight) w.empty[name] = (w.empty[name] ?? 0) + dt
+        }
+        requestAnimationFrame(loop)
+      }
+      requestAnimationFrame(loop)
+    }, PARTS)
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Network.enable')
+    // About a slow 4G: 150 ms round trips, 1.6 Mbps down.
+    await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: (1.6 * 1024 * 1024) / 8, uploadThroughput: (750 * 1024) / 8 })
+    await page.goto('/', { waitUntil: 'commit' })
+    await page.waitForFunction(() => Object.keys(document.querySelector('main') ?? {}).some((k) => k.startsWith('__react')), null, { timeout: 60_000 })
+    await page.waitForTimeout(1000)
+    // Down the whole page at 3000 px a second, then a moment at the end.
+    const end = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)
+    for (let y = 0; y < end; ) {
+      y = Math.min(end, y + 150)
+      await page.evaluate((y) => window.scrollTo(0, y), y)
+      await page.waitForTimeout(50)
+    }
+    await page.waitForTimeout(3000)
+    const empty = await page.evaluate(() => (window as unknown as { empty: Record<string, number> }).empty)
+    for (const name of ['road', 'frieze', 'about', 'contact', 'footer']) expect(Math.round(empty[name] ?? 0), `${name}: ms on screen while empty`).toBeLessThanOrEqual(250)
+    await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
   })
 
   test('a link to #contact mounts the parts near where it lands, without waiting their turn', async ({ page }) => {
