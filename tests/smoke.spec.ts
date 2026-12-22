@@ -93,6 +93,15 @@ test.describe('routes', () => {
 })
 
 test.describe('the home page', () => {
+  // This describe's tests route the page's chunks (to hold one back, or to
+  // fail one) and can end while the lazy parts (soon.tsx) are still fetching
+  // theirs one after another: the handlers come off before the page closes,
+  // and any still in flight let go, so a fetch cut short by the close is not
+  // read as the test failing.
+  test.afterEach(async ({ page }) => {
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+  })
+
   test('scrolls end to end with no unexpected console output', async ({ page }) => {
     const log = collectConsole(page)
     await gotoHome(page)
@@ -460,6 +469,15 @@ test.describe('the home page', () => {
  * first appearance is timed against the page's load event.
  */
 test.describe('the lazy parts', () => {
+  // This describe's tests route the page's chunks (to hold one back, or to
+  // fail one) and can end while the lazy parts (soon.tsx) are still fetching
+  // theirs one after another: the handlers come off before the page closes,
+  // and any still in flight let go, so a fetch cut short by the close is not
+  // read as the test failing.
+  test.afterEach(async ({ page }) => {
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+  })
+
   const PARTS = {
     previews: '#products [data-preview]',
     road: '#experience div.contents',

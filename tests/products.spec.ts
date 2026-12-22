@@ -49,6 +49,15 @@ async function bringIn(figure: Locator) {
 }
 
 test.describe('the products act', () => {
+  // This describe's tests route the page's chunks (to hold one back, or to
+  // fail one) and can end while the lazy parts (soon.tsx) are still fetching
+  // theirs one after another: the handlers come off before the page closes,
+  // and any still in flight let go, so a fetch cut short by the close is not
+  // read as the test failing.
+  test.afterEach(async ({ page }) => {
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+  })
+
   test('shows his four products in his order, labelled as his own, after the client work', async ({ page }) => {
     await gotoHome(page)
     await expect(page.locator('#products h3')).toHaveText(['Alongside Events', 'Sembly', 'Praxis', 'Alongside Brain'])
